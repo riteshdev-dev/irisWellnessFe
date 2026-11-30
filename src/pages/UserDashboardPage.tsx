@@ -88,105 +88,54 @@ export function UserDashboardPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [enrollingId, setEnrollingId] = useState<string | null>(null);
-   const courseIds = user?.courseIds ?? [];
 
-     console.log("Dashboard User ID:", user?.id);
-  console.log("Dashboard Course IDs:", courseIds);
+  useEffect(() => {
+    let mounted = true;
 
+    portalApi.dashboard()
+      .then((response) => {
+        if (!mounted) return;
+        const dashboardData = response.data as unknown as DashboardData;
+        setData(dashboardData);
+      })
+      .catch((caught) => {
+        if (mounted) {
+          setError(
+            caught instanceof ApiError
+              ? caught.message
+              : "The dashboard could not be loaded."
+          );
+        }
+      });
 
-useEffect(() => {
-  let mounted = true;
-
-  portalApi.dashboard()
-    .then((response) => {
-      if (!mounted) return;
-
-      const dashboardData = response.data as unknown as DashboardData;
-
-      const selectedIds = new Set(
-        (user?.courseIds ?? []).map(String)
-      );
-
-      const filteredData: DashboardData = {
-        ...dashboardData,
-
-        continueLearning: dashboardData.continueLearning.filter(
-          (course) => selectedIds.has(String(course.course_id))
-        ),
-
-        activity: dashboardData.activity.filter(
-          (item) => selectedIds.has(String(item.course_id))
-        ),
-
-        recommended: dashboardData.recommended.filter(
-          (course) => selectedIds.has(String(course.id))
-        ),
-      };
-
-      console.log("Filtered Dashboard Data:", filteredData);
-
-      setData(filteredData);
-    })
-    .catch((caught) => {
-      if (mounted) {
-        setError(
-          caught instanceof ApiError
-            ? caught.message
-            : "The dashboard could not be loaded."
-        );
-      }
-    });
-
-  return () => {
-    mounted = false;
-  };
-}, [user?.id, user?.courseIds]);
-
-async function enroll(courseId: string) {
-  setError("");
-  setMessage("");
-  setEnrollingId(courseId);
-
-  try {
-    await portalApi.enroll(courseId);
-
-    setMessage("Enrollment successful! Open My Learning to begin.");
-
-    const response = await portalApi.dashboard();
-    const dashboardData = response.data as unknown as DashboardData;
-
-    const selectedIds = new Set(
-      (user?.courseIds ?? []).map(String)
-    );
-
-    const filteredData: DashboardData = {
-      ...dashboardData,
-
-      continueLearning: dashboardData.continueLearning.filter(
-        (course) => selectedIds.has(String(course.course_id))
-      ),
-
-      activity: dashboardData.activity.filter(
-        (item) => selectedIds.has(String(item.course_id))
-      ),
-
-      recommended: dashboardData.recommended.filter(
-        (course) => selectedIds.has(String(course.id))
-      ),
+    return () => {
+      mounted = false;
     };
+  }, []);
 
-    setData(filteredData);
+  async function enroll(courseId: string) {
+    setError("");
+    setMessage("");
+    setEnrollingId(courseId);
 
-  } catch (caught) {
-    setError(
-      caught instanceof ApiError
-        ? caught.message
-        : "Enrollment failed."
-    );
-  } finally {
-    setEnrollingId(null);
+    try {
+      await portalApi.enroll(courseId);
+
+      setMessage("Enrollment successful! Open My Learning to begin.");
+
+      const response = await portalApi.dashboard();
+      const dashboardData = response.data as unknown as DashboardData;
+      setData(dashboardData);
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Enrollment failed."
+      );
+    } finally {
+      setEnrollingId(null);
+    }
   }
-}
 
   const stats = data ? [
     { label: "Enrolled Courses", value: data.stats.enrolled, icon: "▤", note: "Courses you have joined" },
@@ -200,9 +149,9 @@ async function enroll(courseId: string) {
       <style>{dashboardStyles}</style>
       <header className="ud-top">
         <div>
-          <p className="ud-kicker">Iris Wellness · Learning Space</p>
+          <p className="ud-kicker">IRISH Wellness · Learning Space</p>
           <h1 className="ud-title">Welcome back, {user?.name || "Therapist"}</h1>
-          <p className="ud-muted">Track your training, continue learning, and earn certifications.</p>
+          <p className="ud-muted">Track your training, complete required lessons, and earn certificates.</p>
         </div>
         <span className="ud-pill">Therapist Dashboard</span>
       </header>
@@ -225,7 +174,7 @@ async function enroll(courseId: string) {
 
           <div className="ud-columns">
             <section className="ud-panel">
-              <div className="ud-panel-head"><h2 className="ud-section-title">Continue Learning</h2><Link className="ud-text-link" to="/my-learning">My Learning →</Link></div>
+              <div className="ud-panel-head"><h2 className="ud-section-title">Continue Learning</h2><Link className="ud-text-link" to="/learning">My Learning →</Link></div>
               {data.continueLearning.length === 0 ? (
                 <div className="ud-empty"><div className="ud-empty-icon" aria-hidden="true">▤</div><h3>No courses in progress</h3><p>Enroll in a recommended course to begin your learning journey.</p><a className="ud-action" href="#recommended-courses">Explore Courses</a></div>
               ) : data.continueLearning.map((course) => (

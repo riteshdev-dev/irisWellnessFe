@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { currentUser, logout as logoutRequest, onUnauthorized } from "../api/client.ts";
+import { clearProfileDialogSession } from "../lib/paths.ts";
 import type { AuthUser } from "../types/auth.ts";
 import { AuthContext, type AuthContextValue } from "./auth-context.ts";
 
@@ -44,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // 1. Clear session activity and pending OTP data
       localStorage.removeItem(LAST_ACTIVITY_KEY);
       sessionStorage.removeItem(OTP_PENDING_KEY);
+      clearProfileDialogSession(userRef.current?.id);
 
       if (sessionExpired) {
         sessionStorage.setItem(SESSION_EXPIRED_KEY, "true");

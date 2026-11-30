@@ -341,7 +341,7 @@ export function LoginPage() {
   if (!loading && user) {
     return (
       <Navigate
-        to={homePath(user.role)}
+        to={homePath(user)}
         replace
       />
     );

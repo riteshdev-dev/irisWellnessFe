@@ -4,6 +4,7 @@ import { ApiError } from "../api/client.ts";
 import { money, portalApi, type Course } from "../api/portal.ts";
 import { ConfirmDialog, EmptyState, Notice, Pager } from "../components/ui.tsx";
 import { toast } from "../components/Toast.tsx";
+import { useModalScrollLock, handleBackdropScroll } from "../lib/scrollLock.ts";
 
 const emptyCourse = {
   title: "", description: "", categoryId: "", durationMinutes: 60,
@@ -66,12 +67,12 @@ const styles = `
 .cm-category-row p { color:#7a8982; font-size:12px; margin-top:4px!important; }
 .cm-category-form { display:grid; grid-template-columns:1fr 1.5fr auto; align-items:end; gap:12px; background:#f8faf8; border-top:1px solid #e6eee8; padding:20px 23px; }
 .cm-label { display:flex; flex-direction:column; gap:7px; color:#345348; font-size:12px; font-weight:700; }
-.cm-overlay { position:fixed; inset:0; background:#0c231b80; z-index:1000; display:flex; justify-content:flex-end; overscroll-behavior:contain; }
-.cm-drawer { background:#fff; width:min(620px,100%); height:100%; display:flex; flex-direction:column; box-shadow:-12px 0 35px #071b1825; overscroll-behavior:contain; }
-.cm-drawer-head { padding:23px 28px; border-bottom:1px solid #e7eee9; display:flex; justify-content:space-between; gap:15px; align-items:flex-start; }
+.cm-overlay { position:fixed; inset:0; background:#0c231b80; z-index:1000; display:flex; justify-content:flex-end; overflow:hidden; overscroll-behavior:contain; }
+.cm-drawer { background:#fff; width:min(620px,100%); height:100%; display:flex; flex-direction:column; box-shadow:-12px 0 35px #071b1825; overscroll-behavior:contain; overflow:hidden; }
+.cm-drawer-head { padding:23px 28px; border-bottom:1px solid #e7eee9; display:flex; justify-content:space-between; gap:15px; align-items:flex-start; flex-shrink:0; }
 .cm-drawer-head h2 { font-size:23px; font-weight:800; letter-spacing:-.6px; }
 .cm-close { width:35px; height:35px; border-radius:9px; background:#f1f5f2; border:0; cursor:pointer; font-size:20px; }
-.cm-steps { display:flex; gap:8px; padding:17px 28px; border-bottom:1px solid #e7eee9; }
+.cm-steps { display:flex; gap:8px; padding:17px 28px; border-bottom:1px solid #e7eee9; flex-shrink:0; }
 .cm-step { flex:1; border:1px solid #e1eae3; border-radius:9px; background:white; padding:10px 6px; font-size:12px; font-weight:700; color:#7a8980; cursor:pointer; }
 .cm-step.active { background:#e9f5ed; border-color:#9dcbb1; color:#15563e; }
 .cm-drawer-body { overflow-y:auto; flex:1; padding:25px 28px; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
@@ -79,7 +80,7 @@ const styles = `
 .cm-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 14px; }
 .cm-span { grid-column:1/-1; }
 .cm-drawer textarea { resize:vertical; min-height:100px; }
-.cm-drawer-foot { display:flex; justify-content:space-between; gap:12px; padding:17px 28px; border-top:1px solid #e7eee9; background:white; }
+.cm-drawer-foot { display:flex; justify-content:space-between; gap:12px; padding:17px 28px; border-top:1px solid #e7eee9; background:white; flex-shrink:0; }
 .cm-note { background:#f1f8f3; border:1px solid #dceee0; border-radius:10px; padding:14px; font-size:12px; color:#496c5b; line-height:1.6; }
 @media(max-width:1100px) { .cm-stats {grid-template-columns:repeat(2,minmax(0,1fr));} }
 @media(max-width:650px) { .course-modern {padding:16px 12px 40px;} .cm-topline {align-items:flex-start;flex-direction:column;} .cm-stats {gap:9px;} .cm-stat {padding:13px;} .cm-stat-value {font-size:23px;} .cm-stat-icon {width:32px;height:32px;font-size:16px;} .cm-panel-header,.cm-filters,.cm-bottom {padding-left:15px;padding-right:15px;} .cm-tabs {padding:0 15px;} .cm-category-form {grid-template-columns:1fr;} .cm-drawer-head,.cm-drawer-body,.cm-drawer-foot {padding-left:17px;padding-right:17px;} .cm-steps {padding:12px 17px;} .cm-form-grid {grid-template-columns:1fr;} .cm-span {grid-column:auto;} }
@@ -103,6 +104,17 @@ export function CoursesPage() {
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
+
+  useModalScrollLock(drawer);
+
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawer(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer]);
 
   function load() {
     portalApi.courses({ q, status, page }).then((response) => {
@@ -217,7 +229,7 @@ export function CoursesPage() {
         <form className="cm-category-form" onSubmit={createCategory}><label className="cm-label">Category Name<input className="cm-field" required value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="e.g. Swedish Massage"/></label><label className="cm-label">Description<input className="cm-field" value={categoryDescription} onChange={(event) => setCategoryDescription(event.target.value)} placeholder="Describe this category"/></label><button className="cm-primary" type="submit">＋ Add Category</button></form>
       </>}
     </div>
-    {drawer && <div className="cm-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setDrawer(false); }}><div className="cm-drawer" role="dialog" aria-modal="true" aria-label="Create new course"><div className="cm-drawer-head"><div><p className="cm-eyebrow">Course Setup</p><h2>Create New Course</h2><p className="cm-muted">Set up a new therapy certification course.</p></div><button type="button" className="cm-close" aria-label="Close" onClick={() => setDrawer(false)}>×</button></div><div className="cm-steps">{["Basic Info","Learning Details","Publishing"].map((name,index) => <button type="button" key={name} className={`cm-step ${step===index?"active":""}`} onClick={() => { if (index > 0 && (!form.title.trim() || !form.categoryId)) { if (!form.title.trim()) toast.error("Please enter a course title."); else if (!form.categoryId) toast.error("Please select a course category."); return; } setStep(index); }}>{index+1}. {name}</button>)}</div><CourseForm categories={categories} form={form} setForm={setForm} onSubmit={createCourse} step={step} footer={<><button type="button" className="cm-ghost" onClick={() => step === 0 ? setDrawer(false) : setStep(step-1)}>{step===0?"Cancel":"← Back"}</button>{step < 2 ? <button type="button" className="cm-primary" onClick={() => { if (step === 0) { if (!form.title.trim()) { toast.error("Please enter a course title."); setError("Please enter a course title."); return; } if (!form.categoryId) { toast.error("Please select a course category."); setError("Please select a course category."); return; } } setError(""); setStep(step+1); }}>Next →</button> : <button type="submit" className="cm-primary" disabled={saving}>{saving?"Saving...":"Save Course"}</button>}</>}/></div></div>}
+    {drawer && <div className="cm-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setDrawer(false); }} onWheel={handleBackdropScroll} onTouchMove={handleBackdropScroll}><div className="cm-drawer" role="dialog" aria-modal="true" aria-label="Create new course"><div className="cm-drawer-head"><div><p className="cm-eyebrow">Course Setup</p><h2>Create New Course</h2><p className="cm-muted">Set up a new therapy certification course.</p></div><button type="button" className="cm-close" aria-label="Close" onClick={() => setDrawer(false)}>×</button></div><div className="cm-steps">{["Basic Info","Learning Details","Publishing"].map((name,index) => <button type="button" key={name} className={`cm-step ${step===index?"active":""}`} onClick={() => { if (index > 0 && (!form.title.trim() || !form.categoryId)) { if (!form.title.trim()) toast.error("Please enter a course title."); else if (!form.categoryId) toast.error("Please select a course category."); return; } setStep(index); }}>{index+1}. {name}</button>)}</div><CourseForm categories={categories} form={form} setForm={setForm} onSubmit={createCourse} step={step} footer={<><button type="button" className="cm-ghost" onClick={() => step === 0 ? setDrawer(false) : setStep(step-1)}>{step===0?"Cancel":"← Back"}</button>{step < 2 ? <button type="button" className="cm-primary" onClick={() => { if (step === 0) { if (!form.title.trim()) { toast.error("Please enter a course title."); setError("Please enter a course title."); return; } if (!form.categoryId) { toast.error("Please select a course category."); setError("Please select a course category."); return; } } setError(""); setStep(step+1); }}>Next →</button> : <button type="submit" className="cm-primary" disabled={saving}>{saving?"Saving...":"Save Course"}</button>}</>}/></div></div>}
     {removeId && <ConfirmDialog title="Remove course" message="A course with enrollments will be archived. A course with no enrollments will be deleted." confirmLabel="Remove" onConfirm={removeCourse} onClose={() => setRemoveId("")}/>}
   </section>;
 }
@@ -241,7 +253,7 @@ export function CourseForm({ categories, form, setForm, onSubmit, step, footer }
     <div className="cm-drawer-body">
       {activeStep === 0 && <><h3 className="cm-section-title">01 · Basic Information</h3><div className="cm-form-grid"><label className="cm-label cm-span">Course Title *<input className="cm-field" required value={form.title} onChange={(event) => setForm({...form,title:toTitleCase(event.target.value)})} placeholder="e.g. Swedish Massage Therapy Certification"/></label><label className="cm-label">Category *<select className="cm-field" required value={form.categoryId} onChange={(event) => setForm({...form,categoryId:event.target.value})}><option value="">Select category</option>{categories.map((category)=><option key={category.id} value={category.id}>{category.name}</option>)}</select></label><label className="cm-label">Difficulty Level<select className="cm-field" value={form.level} onChange={(event)=>setForm({...form,level:event.target.value})}><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label><label className="cm-label cm-span">Course Description<textarea className="cm-field" rows={5} value={form.description} onChange={(event)=>setForm({...form,description:toTitleCase(event.target.value)})} placeholder="Describe what students will learn..."/></label></div></>}
       {activeStep === 1 && <><h3 className="cm-section-title">02 · Learning Details</h3><div className="cm-form-grid"><label className="cm-label">Duration (minutes)<input className="cm-field" type="number" min={1} value={form.durationMinutes} onChange={(event)=>setForm({...form,durationMinutes:Number(event.target.value)})}/></label><label className="cm-label">Price (optional, INR)<input className="cm-field" value={form.price} onChange={(event)=>setForm({...form,price:event.target.value})} placeholder="e.g. 4999"/></label><label className="cm-label cm-span">Learning Objectives<textarea className="cm-field" rows={5} value={form.learningObjectives} onChange={(event)=>setForm({...form,learningObjectives:toTitleCase(event.target.value)})} placeholder="What will learners achieve?"/></label><label className="cm-label cm-span">Prerequisites<textarea className="cm-field" rows={4} value={form.prerequisites} onChange={(event)=>setForm({...form,prerequisites:toTitleCase(event.target.value)})} placeholder="Any requirements before taking this course?"/></label></div></>}
-      {activeStep === 2 && <><h3 className="cm-section-title">03 · Publishing</h3><div className="cm-form-grid"><label className="cm-label cm-span">Course Status<select className="cm-field" value={form.status} onChange={(event)=>setForm({...form,status:event.target.value})}><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></label><div className="cm-span cm-note">Save as Draft if you want to add lessons or assessments before publishing. Your existing backend controls which fields are required.</div><div className="cm-span"><strong style={{fontSize:13}}>Course summary</strong><p className="cm-muted">{form.title || "Untitled course"} · {form.level} · {form.durationMinutes} minutes</p></div></div></>}
+      {activeStep === 2 && <><h3 className="cm-section-title">03 · Publishing</h3><div className="cm-form-grid"><label className="cm-label cm-span">Course Status<select className="cm-field" value={form.status} onChange={(event)=>setForm({...form,status:event.target.value})}><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></label><div className="cm-span cm-note">Save as Draft until required lessons are ready. Certificates are issued automatically when learners complete all required lessons.</div><div className="cm-span"><strong style={{fontSize:13}}>Course summary</strong><p className="cm-muted">{form.title || "Untitled course"} · {form.level} · {form.durationMinutes} minutes</p></div></div></>}
     </div>
     <div className="cm-drawer-foot">{footer ?? <><button type="button" className="cm-ghost" onClick={()=>setLocalStep(Math.max(0,localStep-1))}>Back</button>{activeStep < 2 ? <button type="button" className="cm-primary" onClick={()=>setLocalStep(activeStep+1)}>Next →</button> : <button className="cm-primary" type="submit">Save Course</button>}</>}</div>
   </form>;

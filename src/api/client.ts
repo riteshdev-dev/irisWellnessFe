@@ -183,6 +183,7 @@ export function updateProfile(input: {
   dateOfBirth: string;
   professionalDetails: string;
   courseIds: string[];
+  passportNumber?: string;
 }) {
   return request<{ user: AuthUser }>("/api/auth/me", {
     method: "PATCH",

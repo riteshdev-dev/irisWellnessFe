@@ -14,7 +14,7 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
       <section className="portal-brand" aria-label="Portal introduction">
         <div className="portal-brand-inner">
           <Link className="portal-mark" to="/">
-            Iris Wellness
+            IRISH Wellness
             <span>Online Certification</span>
           </Link>
           <p className="portal-brand-kicker">International practitioner registry</p>
@@ -41,7 +41,7 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
       </section>
       <section className="portal-panel">
         <div className="portal-card">
-          <p className="portal-kicker">Iris Wellness</p>
+          <p className="portal-kicker">IRISH Wellness</p>
           <h1>{title}</h1>
           <p className="portal-subtitle">{subtitle}</p>
           {children}
