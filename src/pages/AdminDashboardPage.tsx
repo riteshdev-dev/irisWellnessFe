@@ -13,7 +13,6 @@ interface DashboardData {
   enrollments: Row[];
   completions: Row[];
   coursePerformance: Row[];
-  assessmentPerformance: Row[];
 }
 
 const statConfig = [
@@ -21,9 +20,8 @@ const statConfig = [
   { key: "courses", label: "Total Courses", icon: "📚" },
   { key: "published_courses", label: "Published Courses", icon: "📖" },
   { key: "enrollments", label: "Total Enrollments", icon: "🎓" },
-  { key: "active_learners", label: "Active Learners", icon: "📈" },
+  { key: "in_progress", label: "Courses In Progress", icon: "📈" },
   { key: "completed_courses", label: "Completed Courses", icon: "✅" },
-  { key: "assessments_completed", label: "Assessments Completed", icon: "📝" },
   { key: "certificates_issued", label: "Certificates Issued", icon: "🏅" },
 ];
 
@@ -271,7 +269,7 @@ export function AdminDashboardPage() {
 
         .admin-performance-grid {
           display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
+          grid-template-columns: minmax(0, 1fr);
           gap: 16px;
           margin-bottom: 25px;
         }
@@ -387,7 +385,7 @@ export function AdminDashboardPage() {
       <header className="admin-dashboard-header">
         <div>
           <p className="admin-dashboard-kicker">
-            Iris Wellness · Administration
+            IRISH Wellness · Administration
           </p>
           <h1 className="admin-dashboard-title">
             Admin Dashboard
@@ -474,15 +472,6 @@ export function AdminDashboardPage() {
               secondLabel="Completed"
               firstKey="enrollments"
               secondKey="completed"
-            />
-
-            <PerformancePanel
-              title="Assessment Performance"
-              rows={data.assessmentPerformance ?? []}
-              firstLabel="Submitted"
-              secondLabel="Passed"
-              firstKey="submitted"
-              secondKey="passed"
             />
           </div>
 

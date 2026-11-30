@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { API_URL, ApiError } from "../api/client.ts";
 import {
@@ -19,12 +19,107 @@ interface PlayerData {
   };
   modules: Module[];
   lessons: Lesson[];
-  assessment: {
-    id: string;
-    title: string;
-    unlocked: boolean;
-    passed: boolean;
+  requiredLessonCount?: number;
+  completedLessonCount?: number;
+  requiredVideoCount?: number;
+  completedVideoCount?: number;
+  certificate?: {
+    id: string | null;
+    certificate_code: string | null;
+    status: "issued" | "pending" | "none";
   } | null;
+}
+
+function TrackedVideo({
+  src,
+  lessonId,
+  startAt,
+  completed,
+  onUpdated,
+}: {
+  src: string;
+  lessonId: string;
+  startAt: number;
+  completed: boolean;
+  onUpdated: (data: PlayerData) => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const lastTick = useRef(0);
+  const pending = useRef<Array<{ start: number; end: number }>>([]);
+  const sending = useRef(false);
+
+  async function flush(currentTime: number, duration: number) {
+    const ranges = pending.current.splice(0, pending.current.length);
+    if (!ranges.length && completed) return;
+    if (sending.current) {
+      pending.current.unshift(...ranges);
+      return;
+    }
+    sending.current = true;
+    try {
+      const response = await portalApi.lessonProgress(lessonId, { currentTime, duration, ranges });
+      onUpdated(response.data as unknown as PlayerData);
+    } catch {
+      pending.current.unshift(...ranges);
+    } finally {
+      sending.current = false;
+    }
+  }
+
+  return (
+    <video
+      ref={videoRef}
+      key={src}
+      src={src}
+      controls
+      className="cp-video"
+      onLoadedMetadata={(event) => {
+        const video = event.currentTarget;
+        lastTick.current = startAt > 0 && startAt < video.duration - 1 ? startAt : 0;
+        if (lastTick.current > 0) video.currentTime = lastTick.current;
+      }}
+      onTimeUpdate={(event) => {
+        const video = event.currentTarget;
+        const time = video.currentTime;
+        const previous = lastTick.current;
+        const delta = time - previous;
+        if (delta > 0.2 && delta <= 2.5) {
+          pending.current.push({ start: previous, end: time });
+        }
+        lastTick.current = time;
+        if (pending.current.length >= 6) {
+          void flush(time, video.duration);
+        }
+      }}
+      onSeeked={(event) => {
+        const video = event.currentTarget;
+        lastTick.current = video.currentTime;
+        if (!completed && video.duration > 0 && video.currentTime >= Math.max(0, video.duration - 1)) {
+          void portalApi.completeLesson(lessonId).then((response) => {
+            onUpdated(response.data as unknown as PlayerData);
+          }).catch(() => {
+            void flush(video.currentTime, video.duration);
+          });
+        }
+      }}
+      onPause={(event) => {
+        const video = event.currentTarget;
+        void flush(video.currentTime, video.duration);
+      }}
+      onEnded={(event) => {
+        const video = event.currentTarget;
+        if (completed) {
+          void flush(video.duration, video.duration);
+          return;
+        }
+        void portalApi.completeLesson(lessonId).then((response) => {
+          onUpdated(response.data as unknown as PlayerData);
+        }).catch(() => {
+          void flush(video.duration, video.duration);
+        });
+      }}
+    />
+  );
 }
 
 export function CoursePlayerPage() {
@@ -38,23 +133,6 @@ export function CoursePlayerPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-
-  async function load(selectId?: string) {
-    const response = await portalApi.course(courseId);
-    const next = response.data as unknown as PlayerData;
-
-    setData(next);
-
-    setLessonId((current) => {
-      const preferred = selectId || current;
-
-      if (next.lessons.some((item) => item.id === preferred)) {
-        return preferred;
-      }
-
-      return next.lessons[0]?.id || "";
-    });
-  }
 
   useEffect(() => {
     let active = true;
@@ -159,9 +237,8 @@ export function CoursePlayerPage() {
     setMessage("");
 
     try {
-      await portalApi.completeLesson(lesson.id);
-      await load(lesson.id);
-
+      const response = await portalApi.completeLesson(lesson.id);
+      setData(response.data as unknown as PlayerData);
       setMessage("Lesson marked as complete successfully.");
     } catch (caught) {
       setError(
@@ -261,7 +338,7 @@ export function CoursePlayerPage() {
               </div>
 
               <p>
-                {completedLessons} of {totalLessons} lessons completed
+                {data.completedLessonCount ?? data.completedVideoCount ?? completedLessons} of {data.requiredLessonCount ?? data.requiredVideoCount ?? totalLessons} required lessons completed
               </p>
             </div>
           </header>
@@ -344,11 +421,12 @@ export function CoursePlayerPage() {
                             Loading video...
                           </div>
                         ) : mediaUrl ? (
-                          <video
-                            key={mediaUrl}
+                          <TrackedVideo
                             src={mediaUrl}
-                            controls
-                            className="cp-video"
+                            lessonId={lesson.id}
+                            startAt={Number(lesson.last_position_seconds ?? 0)}
+                            completed={Boolean(lesson.completed)}
+                            onUpdated={(next) => setData(next)}
                           />
                         ) : (
                           <div className="cp-media-placeholder">
@@ -401,18 +479,24 @@ export function CoursePlayerPage() {
                       ← Previous Lesson
                     </button>
 
-                    <button
-                      type="button"
-                      className="cp-button cp-button-primary"
-                      disabled={busy || lesson.completed}
-                      onClick={completeLesson}
-                    >
-                      {busy
-                        ? "Saving..."
-                        : lesson.completed
-                          ? "✓ Completed"
-                          : "✓ Mark as Complete"}
-                    </button>
+                    {lesson.kind === "video" ? (
+                      <span className={`cp-status ${lesson.completed ? "cp-status-done" : "cp-status-progress"}`}>
+                        {lesson.completed ? "✓ Completed" : "Play or seek to the end to complete"}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="cp-button cp-button-primary"
+                        disabled={busy || lesson.completed}
+                        onClick={completeLesson}
+                      >
+                        {busy
+                          ? "Saving..."
+                          : lesson.completed
+                            ? "✓ Completed"
+                            : "✓ Mark as Completed"}
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -444,40 +528,26 @@ export function CoursePlayerPage() {
                 </div>
               )}
 
-              {/* ASSESSMENT */}
-              {data.assessment && (
+              {progress === 100 && (
                 <section className="cp-assessment">
                   <div className="cp-assessment-icon">
                     <span aria-hidden="true">✦</span>
                   </div>
-
                   <div className="cp-assessment-info">
-                    <h3>Course Assessment</h3>
-
+                    <h3>Course completed</h3>
                     <p>
-                      {data.assessment.passed
-                        ? "Congratulations! You have passed the assessment."
-                        : data.assessment.unlocked
-                          ? "Your assessment is ready. Test your knowledge."
-                          : "Complete all required lessons to unlock your assessment."}
+                      Congratulations! You have successfully completed this course.
+                      {data.certificate?.status === "issued"
+                        ? " Your certificate is ready. You can view and download it from My Certificates."
+                        : ""}
                     </p>
                   </div>
-
-                  {data.assessment.passed ? (
-                    <span className="cp-assessment-passed">
-                      ✓ Passed
-                    </span>
-                  ) : data.assessment.unlocked ? (
-                    <Link
-                      to={`/assessments/${data.assessment.id}`}
-                      className="cp-button cp-button-primary cp-assessment-link"
-                    >
-                      Start Assessment →
+                  {data.certificate?.status === "issued" ? (
+                    <Link to="/certificates" className="cp-button cp-button-primary cp-assessment-link">
+                      View Certificate →
                     </Link>
                   ) : (
-                    <span className="cp-assessment-locked">
-                      Locked
-                    </span>
+                    <span className="cp-assessment-locked">Processing</span>
                   )}
                 </section>
               )}

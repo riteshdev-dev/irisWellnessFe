@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { useModalScrollLock, handleBackdropScroll } from "../lib/scrollLock.ts";
 
 export function Icon({ name }: { name: string }) {
   const paths: Record<string, ReactNode> = {
@@ -40,6 +41,8 @@ export function ConfirmDialog({
   message,
   confirmLabel,
   busy,
+  hideCancel,
+  hideClose,
   onConfirm,
   onClose,
 }: {
@@ -47,33 +50,25 @@ export function ConfirmDialog({
   message: string;
   confirmLabel: string;
   busy?: boolean;
+  hideCancel?: boolean;
+  hideClose?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
-  // Lock background scroll completely without breaking sticky sidebar
+  useModalScrollLock(true);
+
   useEffect(() => {
-    const handleWheel = (e: WheelEvent) => {
-      e.preventDefault();
-    };
-    const handleTouchMove = (e: TouchEvent) => {
-      e.preventDefault();
-    };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !hideClose) {
         onClose();
       }
     };
 
-    window.addEventListener("wheel", handleWheel, { passive: false });
-    window.addEventListener("touchmove", handleTouchMove, { passive: false });
     window.addEventListener("keydown", handleKeyDown);
-
     return () => {
-      window.removeEventListener("wheel", handleWheel);
-      window.removeEventListener("touchmove", handleTouchMove);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onClose]);
+  }, [onClose, hideClose]);
 
   const isDanger =
     confirmLabel.toLowerCase().includes("remove") ||
@@ -81,7 +76,13 @@ export function ConfirmDialog({
     confirmLabel.toLowerCase().includes("deactivate");
 
   return (
-    <div className="shell-modal-wrap" role="presentation" onMouseDown={onClose}>
+    <div
+      className="shell-modal-wrap"
+      role="presentation"
+      onMouseDown={hideClose ? undefined : onClose}
+      onWheel={handleBackdropScroll}
+      onTouchMove={handleBackdropScroll}
+    >
       <style>{`
         .shell-modal-wrap {
           position: fixed;
@@ -92,17 +93,22 @@ export function ConfirmDialog({
           display: grid;
           place-items: center;
           padding: 20px;
+          overflow: hidden;
           overscroll-behavior: contain;
         }
 
         .shell-confirm-card {
           width: 100%;
           max-width: 440px;
+          max-height: calc(100vh - 40px);
+          display: flex;
+          flex-direction: column;
           background: #ffffff;
           border-radius: 16px;
           border: 1px solid #dce5df;
           box-shadow: 0 20px 48px -8px rgba(12, 38, 28, 0.22), 0 6px 18px rgba(0, 0, 0, 0.08);
           overflow: hidden;
+          overscroll-behavior: contain;
           animation: shellConfirmIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
           font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
         }
@@ -274,15 +280,17 @@ export function ConfirmDialog({
             <h3>{title}</h3>
           </div>
 
-          <button
-            type="button"
-            className="shell-confirm-close"
-            aria-label="Close dialog"
-            onClick={onClose}
-            disabled={busy}
-          >
-            ✕
-          </button>
+          {hideClose ? null : (
+            <button
+              type="button"
+              className="shell-confirm-close"
+              aria-label="Close dialog"
+              onClick={onClose}
+              disabled={busy}
+            >
+              ✕
+            </button>
+          )}
         </div>
 
         <div className="shell-confirm-body">
@@ -290,14 +298,16 @@ export function ConfirmDialog({
         </div>
 
         <div className="shell-confirm-foot">
-          <button
-            type="button"
-            className="shell-confirm-btn-cancel"
-            onClick={onClose}
-            disabled={busy}
-          >
-            Cancel
-          </button>
+          {hideCancel ? null : (
+            <button
+              type="button"
+              className="shell-confirm-btn-cancel"
+              onClick={onClose}
+              disabled={busy}
+            >
+              Cancel
+            </button>
+          )}
           <button
             type="button"
             className={`shell-confirm-btn-action ${isDanger ? "is-danger" : "is-primary"}`}

@@ -487,7 +487,7 @@ export function SignupPage() {
   const [termsError, setTermsError] = useState("");
 
   if (!loading && user) {
-    return <Navigate to={homePath(user.role)} replace />;
+    return <Navigate to={homePath(user)} replace />;
   }
 
   function update(name: keyof SignupFields, value: string) {

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ApiError, sendOtp, verifyOtp } from "../api/client.ts";
+import { ApiError, currentUser, sendOtp, verifyOtp } from "../api/client.ts";
 import { AuthShell } from "../components/AuthShell.tsx";
 import { OtpInput } from "../components/OtpInput.tsx";
 import { useAuth } from "../context/useAuth.ts";
@@ -274,10 +274,17 @@ export function VerifyOtpPage() {
       localStorage.setItem("spa-last-activity", Date.now().toString());
 
       if (response.data?.user) {
-        setUser(response.data.user);
-        navigate(homePath(response.data.user.role), { replace: true });
+        let nextUser = response.data.user;
+        try {
+          const latest = await currentUser();
+          if (latest.data?.user) nextUser = latest.data.user;
+        } catch {
+          // Use the verified session payload if /me is briefly unavailable.
+        }
+        setUser(nextUser);
+        navigate(homePath(nextUser), { replace: true });
       } else {
-        navigate("/dashboard", { replace: true });
+        navigate("/profile", { replace: true });
       }
     } catch (caught) {
       if (caught instanceof ApiError) {

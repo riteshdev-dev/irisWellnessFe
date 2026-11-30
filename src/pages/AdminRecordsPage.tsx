@@ -2,8 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { API_URL, ApiError } from "../api/client.ts";
 import { portalApi, when } from "../api/portal.ts";
+import { MediaImage } from "../components/MediaImage.tsx";
+import { ImagePreviewDialog, useAuthenticatedBlob } from "../components/ProtectedImage.tsx";
 import { ConfirmDialog, EmptyState, Notice, Pager } from "../components/ui.tsx";
+import { mediaCacheKey } from "../lib/imageUpload.ts";
 import { toast } from "../components/Toast.tsx";
+import { formatCertificateTitle } from "../lib/formatTitle.ts";
+import { useModalScrollLock, handleBackdropScroll } from "../lib/scrollLock.ts";
 import type { AuthUser } from "../types/auth.ts";
 
 const readableError = (caught: unknown, fallback: string) =>
@@ -40,7 +45,9 @@ const userManagementStyles = `
 .um-v3 .um-table td { border-top:1px solid #edf0ee; padding:15px 19px; font-size:12px; color:#415850; vertical-align:middle; }
 .um-v3 .um-table tbody tr:hover { background:#fafcfb; }
 .um-v3 .um-person { display:flex; align-items:center; gap:11px; min-width:145px; }
-.um-v3 .um-avatar { width:36px; height:36px; flex:none; border-radius:11px; background:#e5f1e9; color:#246b50; display:grid; place-items:center; font-size:12px; font-weight:800; }
+.um-v3 .um-avatar { width:36px; height:36px; flex:none; border-radius:11px; background:#e5f1e9; color:#246b50; display:grid; place-items:center; font-size:12px; font-weight:800; overflow:hidden; }
+.um-v3 .um-avatar img { width:100%; height:100%; object-fit:cover; }
+.um-v3 .um-passport-thumb { display:block; width:100%; max-width:280px; height:auto; max-height:180px; object-fit:contain; margin-top:12px; background:#f4f7f5; border:1px solid #e4ebe7; border-radius:8px; padding:6px; }
 .um-v3 .um-person-name { color:#183a30; font-size:12px; font-weight:730; }
 .um-v3 .um-email { color:#526961; overflow-wrap:anywhere; }
 .um-v3 .um-pill { display:inline-flex; align-items:center; border-radius:100px; padding:5px 10px; font-size:11px; font-weight:720; white-space:nowrap; }
@@ -54,7 +61,7 @@ const userManagementStyles = `
 .um-v3 .um-pagination { border-top:1px solid #edf0ee; padding:13px 20px; }
 .um-v3 .um-back { display:inline-flex; text-decoration:none; color:#356b58; font-weight:700; font-size:12px; margin-bottom:20px; }
 .um-v3 .um-profile { display:flex; align-items:center; gap:17px; padding:24px; }
-.um-v3 .um-avatar-lg { width:66px; height:66px; border-radius:18px; font-size:22px; }
+.um-v3 .um-avatar-lg { width:66px; height:66px; border-radius:18px; font-size:22px; overflow:hidden; }
 .um-v3 .um-profile-name { font-size:23px; font-weight:760; color:#193b31; }
 .um-v3 .um-profile-email { font-size:13px; color:#71827c; margin-top:3px; }
 .um-v3 .um-profile-actions { margin-left:auto; }
@@ -76,15 +83,15 @@ const userManagementStyles = `
 .um-v3 .um-section .data-table { width:100%; min-width:570px; border-collapse:collapse; font-family:inherit; }
 .um-v3 .um-section .data-table th { padding:14px 20px; text-align:left; background:#f8faf9; color:#73877e; font-size:11px; font-weight:750; }
 .um-v3 .um-section .data-table td { padding:14px 20px; border-top:1px solid #edf0ee; font-size:12px; }
-.um-v3 .um-modal-overlay { position: fixed; inset: 0; background: rgba(18, 38, 30, 0.45); backdrop-filter: blur(2px); display: grid; place-items: center; z-index: 1000; padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
-.um-v3 .um-modal-card { background: #ffffff; border-radius: 16px; width: 100%; max-width: 520px; max-height: 85vh; display: flex; flex-direction: column; box-shadow: 0 12px 36px rgba(18, 50, 38, 0.18); border: 1px solid #dce5df; overflow: hidden; overscroll-behavior: contain; animation: umModalIn .18s ease-out; }
+.um-v3 .um-modal-overlay { position: fixed; inset: 0; background: rgba(18, 38, 30, 0.45); backdrop-filter: blur(2px); display: grid; place-items: center; z-index: 1000; padding: 16px; overflow: hidden; overscroll-behavior: contain; }
+.um-v3 .um-modal-card { background: #ffffff; border-radius: 16px; width: 100%; max-width: 520px; max-height: calc(100vh - 40px); display: flex; flex-direction: column; box-shadow: 0 12px 36px rgba(18, 50, 38, 0.18); border: 1px solid #dce5df; overflow: hidden; overscroll-behavior: contain; animation: umModalIn .18s ease-out; }
 @keyframes umModalIn { from { opacity: 0; transform: scale(0.97) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
-.um-v3 .um-modal-head { padding: 20px 22px 16px; border-bottom: 1px solid #edf0ee; display: flex; justify-content: space-between; align-items: flex-start; }
+.um-v3 .um-modal-head { padding: 20px 22px 16px; border-bottom: 1px solid #edf0ee; display: flex; justify-content: space-between; align-items: flex-start; flex-shrink: 0; }
 .um-v3 .um-modal-head h3 { font-size: 17px; font-weight: 760; color: #16372c; margin: 0; }
 .um-v3 .um-modal-head p { font-size: 12px; color: #72847c; margin-top: 4px; }
 .um-v3 .um-modal-close { background: none; border: none; font-size: 18px; line-height: 1; color: #8b9993; padding: 4px; cursor: pointer; border-radius: 6px; }
 .um-v3 .um-modal-close:hover { color: #1a3c30; background: #f0f4f1; }
-.um-v3 .um-modal-body { padding: 18px 22px; overflow-y: auto; flex: 1; min-height: 120px; max-height: 60vh; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.um-v3 .um-modal-body { padding: 18px 22px; overflow-y: auto; flex: 1 1 auto; min-height: 120px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .um-v3 .um-modal-search { width: 100%; height: 38px; border: 1px solid #dce5df; border-radius: 8px; padding: 0 12px; font-size: 13px; margin-bottom: 14px; outline: none; }
 .um-v3 .um-modal-search:focus { border-color: #2b7a58; box-shadow: 0 0 0 3px #e7f3ec; }
 .um-v3 .um-course-checklist { display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
@@ -93,7 +100,7 @@ const userManagementStyles = `
 .um-v3 .um-course-item.selected { background: #edf7f1; border-color: #92cca9; }
 .um-v3 .um-course-item input[type="checkbox"] { width: 17px; height: 17px; accent-color: #216d4e; cursor: pointer; }
 .um-v3 .um-course-item-title { font-size: 13px; font-weight: 650; color: #1c3d31; flex: 1; }
-.um-v3 .um-modal-foot { padding: 14px 22px; border-top: 1px solid #edf0ee; display: flex; justify-content: space-between; align-items: center; background: #f9fbf9; }
+.um-v3 .um-modal-foot { padding: 14px 22px; border-top: 1px solid #edf0ee; display: flex; justify-content: space-between; align-items: center; background: #f9fbf9; flex-shrink: 0; }
 .um-v3 .um-btn-cancel { border: 1px solid #d8e2dc; background: #fff; color: #4b6058; padding: 8px 16px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer; }
 .um-v3 .um-btn-cancel:hover { background: #f0f4f1; }
 .um-v3 .um-btn-save { border: none; background: #236c4f; color: #fff; padding: 8px 18px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer; }
@@ -154,12 +161,13 @@ export function UsersAdminPage() {
           <select className="um-control" aria-label="Filter by status" value={active} onChange={(event) => { setPage(1); setActive(event.target.value); }}><option value="">All statuses</option><option value="true">Active</option><option value="false">Inactive</option></select>
         </div>
         {loading ? <div className="um-empty">Loading users...</div> : items.length === 0 ? <div className="um-empty"><EmptyState title="No users found" text="Try a different search or filter." /></div> : (
-          <div className="um-scroll"><table className="um-table"><thead><tr><th>User</th><th>Email Address</th><th>Phone</th><th>Role</th><th>Status</th><th>Action</th></tr></thead><tbody>
+          <div className="um-scroll"><table className="um-table"><thead><tr><th>User</th><th>Email Address</th><th>Phone</th><th>Role</th><th>Status</th><th>Profile</th><th>Action</th></tr></thead><tbody>
             {items.map((user) => <tr key={String(user.id)}>
               <td><div className="um-person"><span className="um-avatar">{initials(display(user.name))}</span><span className="um-person-name">{display(user.name)}</span></div></td>
               <td className="um-email">{display(user.email)}</td><td>{display(user.phone)}</td>
               <td><span className={`um-pill ${user.role === "ADMIN" ? "um-role-admin" : "um-role-user"}`}>{user.role === "ADMIN" ? "Admin" : "Therapist"}</span></td>
               <td><span className={`um-pill ${user.is_active ? "um-active" : "um-inactive"}`}><span className="um-dot" />{user.is_active ? "Active" : "Inactive"}</span></td>
+              <td><span className={`um-pill ${user.is_profile_completed ? "um-active" : "um-inactive"}`}>{user.role === "ADMIN" ? "N/A" : user.is_profile_completed ? "Complete" : "Incomplete"}</span></td>
               <td><Link className="um-link" to={`/admin/users/${user.id}`}>View Profile →</Link></td>
             </tr>)}
           </tbody></table></div>
@@ -176,9 +184,6 @@ export function UserDetailPage() {
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [updating, setUpdating] = useState(false);
-  const [reassignTarget, setReassignTarget] = useState<{ assessmentId: string; assessmentTitle: string } | null>(null);
-  const [reassigning, setReassigning] = useState(false);
-
   const [isEditingCourses, setIsEditingCourses] = useState(false);
   const [availableCourses, setAvailableCourses] = useState<Array<{ id: string; title: string }>>([]);
   const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([]);
@@ -187,6 +192,7 @@ export function UserDetailPage() {
   const [courseModalError, setCourseModalError] = useState("");
   const [courseModalSuccess, setCourseModalSuccess] = useState("");
   const [courseFilter, setCourseFilter] = useState("");
+  const [passportViewerOpen, setPassportViewerOpen] = useState(false);
   const modalBodyRef = useRef<HTMLDivElement>(null);
 
   function load() {
@@ -196,59 +202,29 @@ export function UserDetailPage() {
   }
   useEffect(() => { load(); }, [userId]);
 
-  // Prevent background scrolling while modal is open WITHOUT touching html/body overflow (which breaks sticky sidebar)
+  // Prevent background scrolling while modal is open
+  useModalScrollLock(isEditingCourses);
+
   useEffect(() => {
     if (!isEditingCourses) return;
-
-    const handleWheel = (e: WheelEvent) => {
-      const modalBody = modalBodyRef.current;
-      if (modalBody && modalBody.contains(e.target as Node)) {
-        const { scrollTop, scrollHeight, clientHeight } = modalBody;
-        const isScrollable = scrollHeight > clientHeight;
-
-        if (isScrollable) {
-          const delta = e.deltaY;
-          const atTop = delta < 0 && scrollTop <= 0;
-          const atBottom = delta > 0 && scrollTop + clientHeight >= scrollHeight - 1;
-
-          if (!atTop && !atBottom) {
-            return; // Allow scrolling inside the modal body
-          }
-        }
-      }
-
-      // Block background scrolling from anywhere else or when hitting boundary
-      e.preventDefault();
-    };
-
-    const handleTouchMove = (e: TouchEvent) => {
-      const modalBody = modalBodyRef.current;
-      if (!modalBody || !modalBody.contains(e.target as Node)) {
-        e.preventDefault();
-      }
-    };
-
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         handleCancelCourses();
       }
     };
-
-    window.addEventListener("wheel", handleWheel, { passive: false });
-    window.addEventListener("touchmove", handleTouchMove, { passive: false });
     window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("wheel", handleWheel);
-      window.removeEventListener("touchmove", handleTouchMove);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isEditingCourses]);
+  const previewUser = data?.user as AuthUser | undefined;
+  const adminPassport = useAuthenticatedBlob(
+    Boolean(previewUser?.passportUploaded && userId),
+    () => portalApi.adminPassportDocument(userId),
+    `${userId}-${previewUser?.updatedAt ?? ""}`,
+  );
   if (!data) return <section className="um-v3"><UserManagementCSS />{error ? <Notice tone="error">{error}</Notice> : <div className="shell-skeleton" />}</section>;
   const user = data.user as AuthUser;
   const assignedCourses = (data.assignedCourses ?? []) as Array<{ id: string; title: string }>;
   const enrollments = (data.enrollments ?? []) as Array<Record<string, unknown>>;
-  const attempts = (data.attempts ?? []) as Array<Record<string, unknown>>;
   const certificates = (data.certificates ?? []) as Array<Record<string, unknown>>;
   const phone = [user.phoneCountryCode, user.phoneNumber].filter(Boolean).join(" ") || "—";
 
@@ -321,13 +297,35 @@ export function UserDetailPage() {
       {error && <Notice tone="error">{error}</Notice>}
       <div className="um-top"><div><p className="um-eyebrow">Administration / User Profile</p><h1 className="um-title">User Details</h1><p className="um-subtitle">Account information, learning progress and achievements.</p></div></div>
       <div className="um-panel um-profile">
-        <span className="um-avatar um-avatar-lg">{initials(user.name)}</span>
-        <div><h2 className="um-profile-name">{user.name}</h2><p className="um-profile-email">{user.email}</p><div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}><span className={`um-pill ${user.role === "ADMIN" ? "um-role-admin" : "um-role-user"}`}>{user.role === "ADMIN" ? "Admin" : "Therapist"}</span><span className={`um-pill ${user.isActive ? "um-active" : "um-inactive"}`}>{user.isActive ? "Active" : "Inactive"}</span></div></div>
+        <span className="um-avatar um-avatar-lg">
+          {mediaCacheKey(user.profilePhoto, user.updatedAt) ? (
+            <MediaImage file={mediaCacheKey(user.profilePhoto, user.updatedAt)} alt="" />
+          ) : (
+            initials(user.name)
+          )}
+        </span>
+        <div>
+          <h2 className="um-profile-name">{user.name}</h2>
+          <p className="um-profile-email">{user.email}</p>
+          <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
+            <span className={`um-pill ${user.role === "ADMIN" ? "um-role-admin" : "um-role-user"}`}>{user.role === "ADMIN" ? "Admin" : "Therapist"}</span>
+            <span className={`um-pill ${user.isActive ? "um-active" : "um-inactive"}`}>{user.isActive ? "Active" : "Inactive"}</span>
+            {user.role === "USER" ? <span className={`um-pill ${user.isProfileCompleted ? "um-active" : "um-inactive"}`}>{user.isProfileCompleted ? "Profile Complete" : "Profile Incomplete"}</span> : null}
+            {user.role === "USER" ? <span className={`um-pill ${user.passportUploaded ? "um-active" : "um-inactive"}`}>{user.passportUploaded ? "Passport Uploaded" : "Passport Not Uploaded"}</span> : null}
+            {user.passportNumberMasked ? <span className="um-pill">{user.passportNumberMasked}</span> : null}
+          </div>
+          {adminPassport.url ? <img className="um-passport-thumb" src={adminPassport.url} alt="Passport photo" /> : null}
+          {user.passportUploaded ? (
+            <button type="button" className="um-action" style={{marginTop:10}} onClick={() => setPassportViewerOpen(true)} disabled={!adminPassport.url}>
+              View Passport
+            </button>
+          ) : null}
+        </div>
         <div className="um-profile-actions"><button type="button" className={`um-action ${user.isActive ? "um-action-danger" : ""}`} onClick={() => setConfirm(true)} disabled={updating}>{user.isActive ? "Deactivate Account" : "Activate Account"}</button></div>
       </div>
       <div className="um-details">
         <div className="um-panel um-info"><h2>Personal Information</h2><div className="um-field"><span className="um-field-label">Full Name</span><span className="um-field-value">{display(user.name)}</span></div><div className="um-field"><span className="um-field-label">Email Address</span><span className="um-field-value">{display(user.email)}</span></div><div className="um-field"><span className="um-field-label">Phone Number</span><span className="um-field-value">{phone}</span></div><div className="um-field"><span className="um-field-label">Location</span><span className="um-field-value">{[user.city,user.country].filter(Boolean).join(", ") || "—"}</span></div></div>
-        <div className="um-panel um-info"><h2>Learning Overview</h2><div className="um-field"><span className="um-field-label">Enrolled Courses</span><span className="um-field-value">{enrollments.length}</span></div><div className="um-field"><span className="um-field-label">Assessment Attempts</span><span className="um-field-value">{attempts.length}</span></div><div className="um-field"><span className="um-field-label">Certificates</span><span className="um-field-value">{certificates.length}</span></div><div className="um-field"><span className="um-field-label">Professional Details</span><span className="um-field-value">{user.professionalDetails || "No professional details yet."}</span></div></div>
+        <div className="um-panel um-info"><h2>Learning Overview</h2><div className="um-field"><span className="um-field-label">Enrolled Courses</span><span className="um-field-value">{enrollments.length}</span></div><div className="um-field"><span className="um-field-label">Completed Courses</span><span className="um-field-value">{enrollments.filter((row) => String(row.status) === "completed").length}</span></div><div className="um-field"><span className="um-field-label">Certificates</span><span className="um-field-value">{certificates.length}</span></div><div className="um-field"><span className="um-field-label">Professional Details</span><span className="um-field-value">{user.professionalDetails || "No professional details yet."}</span></div></div>
       </div>
       <div className="um-panel um-section">
         <div className="um-section-head">
@@ -388,119 +386,19 @@ export function UserDetailPage() {
           </div>
         )}
       </div>
-      <div className="um-panel um-section"><div className="um-section-head"><h2>Enrolled Courses</h2><span className="um-section-count">{enrollments.length} records</span></div><div className="um-scroll"><SimpleTable rows={enrollments} columns={[["course_title", "Course"], ["status", "Status"], ["progress_percent", "Progress"]]} /></div></div>
-      <div className="um-panel um-section">
-        <div className="um-section-head">
-          <div>
-            <h2>Assessment Results</h2>
-            <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#748680" }}>
-              Exam attempts, scores, and re-creation for failed assessments.
-            </p>
-          </div>
-          <span className="um-section-count">{attempts.length} records</span>
-        </div>
-        {attempts.length === 0 ? (
-          <div style={{ padding: "26px", color: "#6a7d75", textAlign: "center", fontSize: "13px" }}>
-            No assessment attempts found for this therapist.
-          </div>
-        ) : (
-          <div className="um-scroll">
-            <table className="um-table" style={{ minWidth: "620px" }}>
-              <thead>
-                <tr>
-                  <th style={{ padding: "12px 18px" }}>Assessment</th>
-                  <th style={{ padding: "12px 18px" }}>Score</th>
-                  <th style={{ padding: "12px 18px" }}>Result</th>
-                  <th style={{ padding: "12px 18px" }}>Submitted</th>
-                  <th style={{ padding: "12px 18px", textAlign: "right" }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {attempts.map((att: any, idx: number) => {
-                  const isPassed = Boolean(att.passed);
-                  return (
-                    <tr key={att.attempt_id || att.id || idx}>
-                      <td style={{ padding: "13px 18px" }}>
-                        <strong style={{ color: "#14372e" }}>{att.assessment_title || "Assessment"}</strong>
-                      </td>
-                      <td style={{ padding: "13px 18px", fontWeight: 700 }}>
-                        {att.percentage != null ? `${att.percentage}%` : "—"}
-                      </td>
-                      <td style={{ padding: "13px 18px" }}>
-                        <span className={`um-pill ${isPassed ? "um-active" : "um-inactive"}`}>
-                          <span className="um-dot" />
-                          {isPassed ? "Passed" : "Failed"}
-                        </span>
-                      </td>
-                      <td style={{ padding: "13px 18px", color: "#62776f" }}>
-                        {att.submitted_at ? new Date(att.submitted_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—"}
-                      </td>
-                      <td style={{ padding: "13px 18px", textAlign: "right" }}>
-                        {!isPassed && att.assessment_id ? (
-                          <button
-                            type="button"
-                            className="um-action"
-                            style={{
-                              fontSize: "11.5px",
-                              padding: "6px 12px",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "5px",
-                              fontWeight: 700,
-                              color: "#1e5c4a",
-                              borderColor: "#b6d8c7",
-                              background: "#f0f8f4",
-                            }}
-                            onClick={() => setReassignTarget({ assessmentId: att.assessment_id, assessmentTitle: att.assessment_title })}
-                          >
-                            🔄 Re-create Assessment
-                          </button>
-                        ) : isPassed ? (
-                          <span style={{ fontSize: "11.5px", color: "#21754c", fontWeight: 650 }}>
-                            Certified ✓
-                          </span>
-                        ) : null}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <div className="um-panel um-section"><div className="um-section-head"><h2>Enrolled Courses</h2><span className="um-section-count">{enrollments.length} records</span></div><div className="um-scroll"><SimpleTable rows={enrollments} columns={[["course_title", "Course"], ["status", "Status"], ["progress_percent", "Progress"], ["enrolled_at", "Enrolled"], ["completed_at", "Completed"]]} /></div></div>
       <div className="um-panel um-section"><div className="um-section-head"><h2>Certificates</h2><span className="um-section-count">{certificates.length} records</span></div><div className="um-scroll"><SimpleTable rows={certificates} columns={[["certificate_code", "Certificate"], ["course_title", "Course"], ["issued_at", "Issued"]]} /></div></div>
-      {reassignTarget && (
-        <ConfirmDialog
-          title="Re-create Assessment"
-          message={`Are you sure you want to re-create "${reassignTarget.assessmentTitle}" for ${user.name}? This will clear previous failed attempts and allow this therapist to take the assessment again.`}
-          confirmLabel="Re-create Assessment"
-          busy={reassigning}
-          onConfirm={async () => {
-            if (!reassignTarget) return;
-            setReassigning(true);
-            try {
-              await portalApi.reassignAssessment(user.id, reassignTarget.assessmentId);
-              toast.success(`Assessment "${reassignTarget.assessmentTitle}" re-created for this user.`);
-              setReassignTarget(null);
-              load();
-            } catch (caught) {
-              const errMsg = caught instanceof ApiError ? caught.message : "Could not re-create assessment.";
-              toast.error(errMsg);
-            } finally {
-              setReassigning(false);
-            }
-          }}
-          onClose={() => setReassignTarget(null)}
-        />
-      )}
       {confirm && <ConfirmDialog title={user.isActive ? "Deactivate account" : "Activate account"} message={user.isActive ? "This user will be unable to sign in while their account is inactive." : "This user will be able to sign in again."} confirmLabel="Confirm" onConfirm={async () => { setUpdating(true); setError(""); try { await portalApi.userStatus(user.id, !user.isActive); setConfirm(false); toast.success(user.isActive ? "Account deactivated." : "Account activated."); load(); } catch (caught) { const errMsg = caught instanceof ApiError ? caught.message : "Could not update account status."; setError(errMsg); toast.error(errMsg); } finally { setUpdating(false); } }} onClose={() => setConfirm(false)} />}
+      {passportViewerOpen && adminPassport.url ? (
+        <ImagePreviewDialog title="Passport photo" src={adminPassport.url} onClose={() => setPassportViewerOpen(false)} />
+      ) : null}
       {isEditingCourses && (
         <div
           className="um-modal-overlay"
           role="presentation"
           onMouseDown={handleCancelCourses}
-          onWheel={(e) => e.stopPropagation()}
+          onWheel={handleBackdropScroll}
+          onTouchMove={handleBackdropScroll}
         >
           <div
             className="um-modal-card"
@@ -827,18 +725,29 @@ export function EnrollmentsAdminPage() {
         ) : (
           <div className="enr-table-wrap">
             <table className="enr-table">
-              <thead><tr><th>Therapist</th><th>Course</th><th>Enrolled On</th><th>Progress</th><th>Status</th></tr></thead>
+              <thead><tr><th>Therapist</th><th>Course</th><th>Enrolled On</th><th>Lessons</th><th>Progress</th><th>Status</th><th>Completed</th><th>Certificate</th></tr></thead>
               <tbody>{items.map((item, index) => {
                 const progress = enrollmentProgress(item.progress_percent);
                 const currentStatus = enrollmentStatus(item.status);
                 const label = currentStatus === "other" ? String(item.status ?? "Unknown").replaceAll("_", " ") : currentStatus.replaceAll("_", " ");
+                const totalVideos = Number(item.total_required_lessons ?? item.total_required_videos ?? 0);
+                const completedVideos = Number(item.completed_lessons ?? item.completed_videos ?? 0);
+                const certStatus = String(item.certificate_status ?? "");
+                const certLabel = certStatus === "issued" || item.certificate_code
+                  ? `Issued${item.certificate_code ? ` (${String(item.certificate_code)})` : ""}`
+                  : certStatus === "pending" || currentStatus === "completed"
+                    ? "Pending"
+                    : "Not issued";
                 return (
                   <tr key={String(item.id ?? `${page}-${index}`)}>
                     <td><div className="enr-user"><span className="enr-avatar">{enrollmentInitials(item.user_name)}</span><span className="enr-user-name">{String(item.user_name ?? "—")}</span></div></td>
                     <td><span className="enr-course-name">{String(item.course_title ?? "—")}</span></td>
                     <td><span className="enr-muted">{item.enrolled_at ? when(item.enrolled_at) : "—"}</span></td>
+                    <td><span className="enr-muted">{completedVideos}/{totalVideos}</span></td>
                     <td><div className="enr-progress"><span className="enr-track" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Course progress"><span className="enr-fill" style={{ width: `${progress}%` }} /></span><span className="enr-progress-number">{progress}%</span></div></td>
                     <td><span className={`enr-status enr-status-${currentStatus}`}>{label.replace(/\b\w/g, (char) => char.toUpperCase())}</span></td>
+                    <td><span className="enr-muted">{item.completed_at ? when(item.completed_at) : "—"}</span></td>
+                    <td><span className="enr-muted">{certLabel}</span></td>
                   </tr>
                 );
               })}</tbody>
@@ -879,6 +788,23 @@ export function CertificatesAdminPage() {
   const [reason, setReason] = useState("");
   const [regenBusy, setRegenBusy] = useState(false);
   const [regenError, setRegenError] = useState("");
+
+  useModalScrollLock(Boolean(viewingCert || regenCert || historyCert));
+
+  useEffect(() => {
+    if (!viewingCert && !regenCert && !historyCert) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (!regenBusy) {
+          setViewingCert(null);
+          setRegenCert(null);
+          setHistoryCert(null);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [viewingCert, regenCert, historyCert, regenBusy]);
 
   useEffect(() => {
     let active = true;
@@ -1342,7 +1268,8 @@ export function CertificatesAdminPage() {
       display: grid;
       place-items: center;
       padding: 20px;
-      overflow-y: auto;
+      overflow: hidden;
+      overscroll-behavior: contain;
     }
 
     .admin-cert-modal-dialog {
@@ -1350,9 +1277,13 @@ export function CertificatesAdminPage() {
       border-radius: 14px;
       width: 100%;
       max-width: 620px;
+      max-height: calc(100vh - 40px);
+      display: flex;
+      flex-direction: column;
       box-shadow: 0 20px 40px rgba(0, 0, 0, 0.22);
       border: 1px solid #dce8df;
       overflow: hidden;
+      overscroll-behavior: contain;
       animation: acModalIn 0.2s ease-out;
     }
 
@@ -1372,6 +1303,7 @@ export function CertificatesAdminPage() {
       padding: 18px 24px;
       border-bottom: 1px solid #eef2ef;
       background: #fbfdfc;
+      flex-shrink: 0;
     }
 
     .admin-cert-modal-head h2 {
@@ -1396,8 +1328,10 @@ export function CertificatesAdminPage() {
 
     .admin-cert-modal-body {
       padding: 22px 24px;
-      max-height: calc(85vh - 120px);
+      flex: 1 1 auto;
       overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
     }
 
     .admin-cert-summary-grid {
@@ -1516,14 +1450,14 @@ export function CertificatesAdminPage() {
       font-size: 17px;
       font-weight: 750;
       color: #273b33;
-      margin: 8px 0 14px;
+      margin: 8px 0 0;
     }
 
     .admin-cert-preview-qr-wrap {
       display: flex;
       flex-direction: column;
       align-items: center;
-      margin: 14px auto;
+      margin: 18px auto 14px;
     }
 
     .admin-cert-preview-qr {
@@ -1543,9 +1477,43 @@ export function CertificatesAdminPage() {
       font-weight: 600;
     }
 
+    .admin-cert-preview-issuer {
+      margin: 16px auto 10px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .admin-cert-preview-issuer-line {
+      width: 140px;
+      height: 1px;
+      background: #1e463c;
+      margin-bottom: 7px;
+    }
+
+    .admin-cert-preview-issuer-name {
+      font-size: 13px;
+      font-weight: 750;
+      color: #163e32;
+    }
+
+    .admin-cert-preview-issuer-title {
+      font-size: 11px;
+      color: #4b6158;
+      margin-top: 2px;
+    }
+
+    .admin-cert-preview-issuer-org {
+      font-size: 11px;
+      color: #69786f;
+      margin-top: 1px;
+    }
+
     .admin-cert-preview-footer {
       display: flex;
       justify-content: space-between;
+      align-items: center;
       border-top: 1px dashed #dfd4bc;
       padding-top: 14px;
       margin-top: 14px;
@@ -1561,6 +1529,7 @@ export function CertificatesAdminPage() {
       padding: 16px 24px;
       border-top: 1px solid #eef2ef;
       background: #fbfdfc;
+      flex-shrink: 0;
     }
 
     .admin-cert-history-item {
@@ -1757,7 +1726,7 @@ export function CertificatesAdminPage() {
             <p>
               {q
                 ? "Try searching with a different keyword."
-                : "Certificates appear after a therapist passes an assessment."}
+                : "Certificates appear after a therapist completes all required course videos."}
             </p>
           </div>
         ) : (
@@ -1890,6 +1859,8 @@ export function CertificatesAdminPage() {
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setViewingCert(null);
           }}
+          onWheel={handleBackdropScroll}
+          onTouchMove={handleBackdropScroll}
         >
           <div
             className="admin-cert-modal-dialog preview-dialog"
@@ -1912,15 +1883,15 @@ export function CertificatesAdminPage() {
             <div className="admin-cert-modal-body">
               <div className="admin-cert-preview-card">
                 <div className="admin-cert-preview-seal">✦</div>
-                <div className="admin-cert-preview-org">Iris Wellness</div>
+                <div className="admin-cert-preview-org">IRISH Wellness</div>
                 <div className="admin-cert-preview-title">Certificate of Completion</div>
-                <div className="admin-cert-preview-subtitle">This certificate is proudly presented to</div>
+                <div className="admin-cert-preview-subtitle">This Certifies That</div>
                 <div className="admin-cert-preview-person">
-                  {String(viewingCert.therapist_name ?? "Certificate Holder")}
+                  {formatCertificateTitle(String(viewingCert.therapist_name ?? "Certificate Holder"))}
                 </div>
-                <div className="admin-cert-preview-subtitle">for successfully completing the professional course</div>
+                <div className="admin-cert-preview-subtitle">Has Successfully Completed The Training Course</div>
                 <div className="admin-cert-preview-course">
-                  {String(viewingCert.course_title ?? "Course")}
+                  {formatCertificateTitle(String(viewingCert.course_title ?? "Course"))}
                 </div>
 
                 <div className="admin-cert-preview-qr-wrap">
@@ -1931,13 +1902,19 @@ export function CertificatesAdminPage() {
                     width="100"
                     height="100"
                   />
-                  <span className="admin-cert-preview-qr-label">Scan to verify this certificate</span>
+                  <span className="admin-cert-preview-qr-label">Scan To Verify This Certificate</span>
+                </div>
+
+                <div className="admin-cert-preview-issuer">
+                  <div className="admin-cert-preview-issuer-line" />
+                  <strong className="admin-cert-preview-issuer-name">Dr. Vishnukant Sharma</strong>
+                  <span className="admin-cert-preview-issuer-title">Authorized Signatory</span>
+                  <span className="admin-cert-preview-issuer-org">IRISH Wellness</span>
                 </div>
 
                 <div className="admin-cert-preview-footer">
                   <span>ID: {String(viewingCert.certificate_code ?? "—")}</span>
                   <span>Issued: {viewingCert.issued_at ? when(viewingCert.issued_at) : "—"}</span>
-                  <span>Version: {Number(viewingCert.version) || 1}</span>
                 </div>
               </div>
             </div>
@@ -1986,6 +1963,8 @@ export function CertificatesAdminPage() {
           onMouseDown={(e) => {
             if (e.target === e.currentTarget && !regenBusy) setRegenCert(null);
           }}
+          onWheel={handleBackdropScroll}
+          onTouchMove={handleBackdropScroll}
         >
           <div
             className="admin-cert-modal-dialog"
@@ -2011,7 +1990,10 @@ export function CertificatesAdminPage() {
               </button>
             </div>
 
-            <form onSubmit={handleRegenerateSubmit}>
+            <form
+              onSubmit={handleRegenerateSubmit}
+              style={{ display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0, overflow: "hidden" }}
+            >
               <div className="admin-cert-modal-body">
                 {regenError && (
                   <div className="ac-error" role="alert" style={{ marginBottom: 14 }}>
@@ -2118,6 +2100,8 @@ export function CertificatesAdminPage() {
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setHistoryCert(null);
           }}
+          onWheel={handleBackdropScroll}
+          onTouchMove={handleBackdropScroll}
         >
           <div
             className="admin-cert-modal-dialog"
@@ -2656,10 +2640,6 @@ export function ReportsPage() {
     | Record<string, unknown>
     | undefined;
 
-  const assessments = summary?.assessments as
-    | Record<string, number>
-    | undefined;
-
   const courses = (
     (summary?.courses as Array<Record<string, unknown>>) ?? []
   );
@@ -2684,10 +2664,10 @@ export function ReportsPage() {
       note: "Completed courses",
     },
     {
-      label: "Passed / Failed",
-      value: `${assessments?.passed ?? 0} / ${assessments?.failed ?? 0}`,
+      label: "In Progress",
+      value: Number(summary?.inProgress ?? 0),
       icon: "◉",
-      note: "Assessment results",
+      note: "Courses in progress",
     },
     {
       label: "Certificates",
@@ -2715,7 +2695,7 @@ export function ReportsPage() {
           <h1 className="rpt-title">Reports & Analytics</h1>
           <p className="rpt-subtitle">
             Monitor learning performance, enrollments,
-            assessments and certifications.
+            course completion and certifications.
           </p>
         </div>
 
