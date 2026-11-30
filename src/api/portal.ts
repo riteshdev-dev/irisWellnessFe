@@ -39,6 +39,8 @@ export interface Lesson {
   sort_order: number;
   is_required: boolean;
   completed?: boolean;
+  last_position_seconds?: number;
+  watched_seconds?: number;
 }
 
 export interface Module {
@@ -61,16 +63,20 @@ function query(params: Record<string, string | number | undefined>) {
 export const portalApi = {
   dashboard: () => request<Record<string, unknown>>("/api/me/dashboard"),
   catalog: (q?: string) => request<Page<Course>>(`/api/me/catalog${query({ q })}`),
+  catalogOptions: () => request<{ items: Array<{ id: string; title: string }>; total: number }>(`/api/me/catalog${query({ all: "true" })}`),
+  uploadPassport: (file: File) => {
+    const body = new FormData();
+    body.set("passport", file);
+    return uploadForm<{ user: import("../types/auth.ts").AuthUser }>("/api/me/profile/passport", body);
+  },
+  passportDocument: () => requestBlob("/api/me/profile/passport"),
+  adminPassportDocument: (userId: string) => requestBlob(`/api/admin/users/${userId}/passport`),
   enroll: (courseId: string) => request("/api/me/enrollments", { method: "POST", body: JSON.stringify({ courseId }) }),
   learning: (status?: string, q?: string) => request<{ items: Array<Record<string, unknown>> }>(`/api/me/learning${query({ status, q })}`),
   course: (courseId: string) => request<Record<string, unknown>>(`/api/me/learning/${courseId}`),
   completeLesson: (lessonId: string) => request<Record<string, unknown>>(`/api/me/lessons/${lessonId}/complete`, { method: "POST" }),
-  assessments: () => request<{ items: Array<Record<string, unknown>> }>("/api/me/assessments"),
-  results: (assessmentId: string) => request<{ items: Array<Record<string, unknown>> }>(`/api/me/assessments/${assessmentId}/results`),
-  startAttempt: (assessmentId: string) => request<Record<string, unknown>>(`/api/me/assessments/${assessmentId}/start`, { method: "POST" }),
-  attempt: (attemptId: string) => request<Record<string, unknown>>(`/api/me/attempts/${attemptId}`),
-  submitAttempt: (attemptId: string, answers: Array<{ questionId: string; optionId: string }>) =>
-    request<Record<string, unknown>>(`/api/me/attempts/${attemptId}/submit`, { method: "POST", body: JSON.stringify({ answers }) }),
+  lessonProgress: (lessonId: string, input: { currentTime: number; duration: number; ranges: Array<{ start: number; end: number }> }) =>
+    request<Record<string, unknown>>(`/api/me/lessons/${lessonId}/progress`, { method: "POST", body: JSON.stringify(input) }),
   certificates: () => request<{ items: Array<Record<string, unknown>> }>("/api/me/certificates"),
   verify: (code: string) => request<Record<string, unknown>>(`/api/certificates/verify/${encodeURIComponent(code)}`),
   pdf: (id: string, admin = false) => requestBlob(`${admin ? "/api/admin" : "/api/me"}/certificates/${id}/pdf`),
@@ -132,22 +138,6 @@ saveCourse: async (id: string | undefined, input: Record<string, unknown>) => {
   deleteLesson: (id: string) => request(`/api/admin/lessons/${id}`, { method: "DELETE" }),
   orderLessons: (moduleId: string, ids: string[]) =>
     request(`/api/admin/modules/${moduleId}/lessons/order`, { method: "POST", body: JSON.stringify({ ids }) }),
-  adminAssessments: (q?: string) => request<{ items: Array<Record<string, unknown>> }>(`/api/admin/assessments${query({ q })}`),
-  assessment: (id: string) => request<Record<string, unknown>>(`/api/admin/assessments/${id}`),
-  saveAssessment: (id: string | undefined, input: Record<string, unknown>) =>
-    request<{ id: string }>(id ? `/api/admin/assessments/${id}` : "/api/admin/assessments", {
-      method: id ? "PATCH" : "POST",
-      body: JSON.stringify(input),
-    }),
-  deleteAssessment: (id: string) => request(`/api/admin/assessments/${id}`, { method: "DELETE" }),
-  saveQuestion: (assessmentId: string, input: Record<string, unknown>, questionId?: string) =>
-    request(questionId ? `/api/admin/questions/${questionId}` : `/api/admin/assessments/${assessmentId}/questions`, {
-      method: questionId ? "PATCH" : "POST",
-      body: JSON.stringify(input),
-    }),
-  deleteQuestion: (id: string) => request(`/api/admin/questions/${id}`, { method: "DELETE" }),
-  attemptResults: (params: Record<string, string | number | undefined>) =>
-    request<Page<Record<string, unknown>>>(`/api/admin/results${query(params)}`),
   users: (params: Record<string, string | number | undefined>) =>
     request<Page<Record<string, unknown>>>(`/api/admin/users${query(params)}`),
   user: (id: string) => request<Record<string, unknown>>(`/api/admin/users/${id}`),
@@ -165,8 +155,6 @@ saveCourse: async (id: string | undefined, input: Record<string, unknown>) => {
     ),
   userStatus: (id: string, isActive: boolean) =>
     request(`/api/admin/users/${id}/status`, { method: "PATCH", body: JSON.stringify({ isActive }) }),
-  reassignAssessment: (userId: string, assessmentId: string) =>
-    request(`/api/admin/users/${userId}/assessments/${assessmentId}/reassign`, { method: "POST" }),
   enrollments: (params: Record<string, string | number | undefined>) =>
     request<Page<Record<string, unknown>>>(`/api/admin/enrollments${query(params)}`),
   adminCertificates: (params: Record<string, string | number | undefined>) =>

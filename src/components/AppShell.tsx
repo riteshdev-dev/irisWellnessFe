@@ -1,7 +1,10 @@
 
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth.ts";
+import { mediaCacheKey } from "../lib/imageUpload.ts";
+import { needsProfileCompletion } from "../lib/paths.ts";
+import { MediaImage } from "./MediaImage.tsx";
 import { Icon } from "./ui.tsx";
 
 const userLinks: Array<{
@@ -10,14 +13,13 @@ const userLinks: Array<{
   icon: string;
   end?: boolean;
 }> = [
-  { to: "/dashboard", label: "Dashboard", icon: "dashboard" },
   { to: "/profile", label: "My Profile", icon: "profile" },
+  { to: "/dashboard", label: "Dashboard", icon: "dashboard" },
   { to: "/learning", label: "My Learning", icon: "learning" },
-  { to: "/assessments", label: "My Assessments", icon: "assessment" },
   { to: "/certificates", label: "My Certificates", icon: "certificate" },
 ];
 
-const adminLinks: Array<{
+const adminCertificationLinks: Array<{
   to: string;
   label: string;
   icon: string;
@@ -26,16 +28,41 @@ const adminLinks: Array<{
   { to: "/admin", label: "Dashboard", icon: "dashboard", end: true },
   { to: "/admin/courses", label: "Course Management", icon: "courses" },
   { to: "/admin/curriculum", label: "Module & Lesson Management", icon: "modules" },
-  { to: "/admin/assessments", label: "Assessment Management", icon: "assessment" },
   { to: "/admin/users", label: "User Management", icon: "users" },
   { to: "/admin/enrollments", label: "Enrollments", icon: "enrollments" },
   { to: "/admin/certificates", label: "Certificates", icon: "certificate" },
   { to: "/admin/reports", label: "Reports", icon: "reports" },
 ];
 
+const adminWebsiteLinks: Array<{
+  to: string;
+  label: string;
+  icon: string;
+  end?: boolean;
+}> = [
+  { to: "/admin/website", label: "Website Dashboard", icon: "dashboard", end: true },
+  { to: "/admin/website/home", label: "Home Page Management", icon: "courses" },
+  { to: "/admin/website/about", label: "About Us Management", icon: "profile" },
+  { to: "/admin/website/services", label: "Service Management", icon: "modules" },
+  { to: "/admin/website/programs", label: "Training Program Management", icon: "learning" },
+  { to: "/admin/website/camps", label: "Training Camp Management", icon: "enrollments" },
+  { to: "/admin/website/workshops", label: "Workshop Management", icon: "assessment" },
+  { to: "/admin/website/blogs", label: "Blog Management", icon: "courses" },
+  { to: "/admin/website/blog-categories", label: "Blog Category Management", icon: "modules" },
+  { to: "/admin/website/gallery", label: "Gallery Management", icon: "certificate" },
+  { to: "/admin/website/testimonials", label: "Testimonial Management", icon: "users" },
+  { to: "/admin/website/faqs", label: "FAQ Management", icon: "reports" },
+  { to: "/admin/website/enquiries", label: "Contact Enquiries", icon: "profile" },
+  { to: "/admin/website/registrations", label: "Event Registrations", icon: "enrollments" },
+  { to: "/admin/website/legal", label: "Legal Page Management", icon: "certificate" },
+  { to: "/admin/website/settings", label: "Website Settings", icon: "dashboard" },
+];
+
 export function AppShell() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const profileLocked = Boolean(user && needsProfileCompletion(user));
 
   const [collapsed, setCollapsed] = useState(
     () => (localStorage.getItem("iriswellness-sidebar") ?? localStorage.getItem("spa-sidebar")) === "collapsed"
@@ -43,8 +70,8 @@ export function AppShell() {
 
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
-
-  const links = user?.role === "ADMIN" ? adminLinks : userLinks;
+  const [certOpen, setCertOpen] = useState(true);
+  const [webOpen, setWebOpen] = useState(true);
 
   useEffect(() => {
     localStorage.setItem(
@@ -52,6 +79,12 @@ export function AppShell() {
       collapsed ? "collapsed" : "expanded"
     );
   }, [collapsed]);
+
+  useEffect(() => {
+    if (user?.role === "USER" && profileLocked && location.pathname !== "/profile") {
+      navigate("/profile", { replace: true });
+    }
+  }, [user?.role, profileLocked, location.pathname, navigate]);
 
   async function signOut() {
     setLeaving(true);
@@ -144,6 +177,24 @@ export function AppShell() {
           display: none;
         }
 
+        .sidebar-section-toggle {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          width: 100%;
+          margin: 10px 0 4px;
+          padding: 8px 12px;
+          border: 0;
+          border-radius: 10px;
+          background: rgba(255,255,255,0.08);
+          color: #f4efe6;
+          cursor: pointer;
+          font: inherit;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          font-size: 11px;
+        }
+
         @media (max-width: 768px) {
           .sidebar-toggle {
             display: none !important;
@@ -192,13 +243,29 @@ export function AppShell() {
 
         {/* BRAND */}
         <div className="sidebar-brand">
-          <span>Iris Wellness</span>
+          <span>IRISH Wellness</span>
           <strong>
             {user?.role === "ADMIN"
               ? "Administration"
               : "Certification"}
           </strong>
         </div>
+        {user?.role === "USER" ? (
+          <div className="sidebar-identity" title={user.name}>
+            {mediaCacheKey(user.profilePhoto, user.updatedAt) ? (
+              <MediaImage
+                file={mediaCacheKey(user.profilePhoto, user.updatedAt)}
+                alt=""
+                className="sidebar-identity-photo"
+              />
+            ) : (
+              <span className="sidebar-identity-fallback" aria-hidden="true">
+                {(user.name || "U").trim().charAt(0).toUpperCase()}
+              </span>
+            )}
+            <span className="sidebar-identity-name">{user.name}</span>
+          </div>
+        ) : null}
 
         {/* SMALL SIDEBAR TOGGLE */}
         <button
@@ -231,20 +298,71 @@ export function AppShell() {
 
         {/* NAVIGATION */}
         <nav aria-label="Primary">
-          {links.map((link) => (
-            <NavLink
-              key={link.to}
-              to={link.to}
-              end={link.end ?? link.to === "/dashboard"}
-              className={({ isActive }) =>
-                `sidebar-link${isActive ? " is-active" : ""}`
-              }
-              onClick={() => setOpen(false)}
-            >
-              <Icon name={link.icon} />
-              <span>{link.label}</span>
-            </NavLink>
-          ))}
+          {user?.role === "ADMIN" ? (
+            <>
+              <button type="button" className="sidebar-section-toggle" onClick={() => setCertOpen((value) => !value)} aria-expanded={certOpen}>
+                <span>Certification Management</span>
+                <strong>{certOpen ? "−" : "+"}</strong>
+              </button>
+              {certOpen ? adminCertificationLinks.map((link) => (
+                <NavLink
+                  key={link.to}
+                  to={link.to}
+                  end={link.end ?? false}
+                  className={({ isActive }) => `sidebar-link${isActive ? " is-active" : ""}`}
+                  onClick={() => setOpen(false)}
+                >
+                  <Icon name={link.icon} />
+                  <span>{link.label}</span>
+                </NavLink>
+              )) : null}
+              <button type="button" className="sidebar-section-toggle" onClick={() => setWebOpen((value) => !value)} aria-expanded={webOpen}>
+                <span>Website Management</span>
+                <strong>{webOpen ? "−" : "+"}</strong>
+              </button>
+              {webOpen ? adminWebsiteLinks.map((link) => (
+                <NavLink
+                  key={link.to}
+                  to={link.to}
+                  end={link.end ?? false}
+                  className={({ isActive }) => `sidebar-link${isActive ? " is-active" : ""}`}
+                  onClick={() => setOpen(false)}
+                >
+                  <Icon name={link.icon} />
+                  <span>{link.label}</span>
+                </NavLink>
+              )) : null}
+            </>
+          ) : userLinks.map((link) => {
+            const locked = profileLocked && link.to !== "/profile";
+            if (locked) {
+              return (
+                <span
+                  key={link.to}
+                  className="sidebar-link is-disabled"
+                  aria-disabled="true"
+                  title="Complete your profile to access this section"
+                >
+                  <Icon name={link.icon} />
+                  <span>{link.label}</span>
+                </span>
+              );
+            }
+            return (
+              <NavLink
+                key={link.to}
+                to={link.to}
+                end={link.end ?? link.to === "/dashboard"}
+                className={({ isActive }) =>
+                  `sidebar-link${isActive ? " is-active" : ""}`
+                }
+                onClick={() => setOpen(false)}
+              >
+                <Icon name={link.icon} />
+                <span>{link.label}</span>
+              </NavLink>
+            );
+          })}
         </nav>
 
         {/* LOGOUT */}

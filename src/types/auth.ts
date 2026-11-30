@@ -19,6 +19,11 @@ export interface AuthUser {
   isActive: boolean;
   role: UserRole;
   isVerified: boolean;
+  isProfileCompleted?: boolean;
+  profileCompletionRequired?: boolean;
+  passportUploaded?: boolean;
+  passportNumberMasked?: string | null;
+  passportOriginalFilename?: string | null;
   createdAt: string;
   updatedAt: string;
 }

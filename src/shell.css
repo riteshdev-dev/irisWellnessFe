@@ -22,8 +22,12 @@
 }
 
 .app-sidebar {
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  bottom: 0;
+  width: 272px;
+  height: 100vh;
   height: 100svh;
   display: flex;
   flex-direction: column;
@@ -32,6 +36,11 @@
   background: linear-gradient(180deg, #1b4038, var(--sage-deep));
   color: #f4efe6;
   z-index: 10;
+  box-sizing: border-box;
+}
+
+.app-shell.is-collapsed .app-sidebar {
+  width: 88px;
 }
 
 .sidebar-brand {
@@ -53,6 +62,43 @@
   font-family: "Cormorant Garamond", Georgia, serif;
   font-size: 28px;
   font-weight: 500;
+}
+
+.sidebar-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 14px;
+}
+
+.sidebar-identity-photo,
+.sidebar-identity-fallback {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.sidebar-identity-fallback {
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.sidebar-identity-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  font-size: 12px;
+  font-weight: 650;
 }
 
 .app-sidebar nav {
@@ -98,17 +144,34 @@
   box-shadow: inset 3px 0 0 var(--gold);
 }
 
+.sidebar-link.is-disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.sidebar-link.is-disabled:hover {
+  background: transparent;
+}
+
 .sidebar-logout {
   margin-top: auto;
 }
 
 .app-shell.is-collapsed .sidebar-brand strong,
 .app-shell.is-collapsed .sidebar-brand span,
-.app-shell.is-collapsed .sidebar-link span {
+.app-shell.is-collapsed .sidebar-link span,
+.app-shell.is-collapsed .sidebar-identity-name {
   display: none;
 }
 
+.app-shell.is-collapsed .sidebar-identity {
+  justify-content: center;
+  padding: 0 0 12px;
+}
+
 .app-main {
+  grid-column: 2;
   min-width: 0;
 }
 
@@ -543,6 +606,10 @@
     width: min(320px, 88vw);
     transform: translateX(-105%);
     transition: transform 180ms ease;
+  }
+
+  .app-main {
+    grid-column: 1;
   }
 
   .app-shell.is-open .app-sidebar {

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { API_URL, ApiError } from "../api/client.ts";
 import { portalApi, when } from "../api/portal.ts";
+import { formatCertificateTitle } from "../lib/formatTitle.ts";
+import { useModalScrollLock, handleBackdropScroll } from "../lib/scrollLock.ts";
 
 type Certificate = Record<string, unknown>;
 const value = (v: unknown) => v == null ? "" : String(v);
@@ -60,23 +62,29 @@ const certificateCss = `
 .cert-v5 .cv-empty strong{display:block;color:#1d3c33;font-size:17px;margin:8px 0}
 .cert-v5 .cv-notice{border:1px solid #f1c7c7;background:#fff5f5;color:#a12d2d;padding:12px 16px;border-radius:10px;margin-bottom:16px;font-size:13px}
 .cert-v5 .cv-loading{padding:50px;text-align:center;color:#71827d}
-.cert-v5 .cv-overlay{position:fixed;inset:0;background:#0c2420aa;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px}
-.cert-v5 .cv-dialog{width:min(700px,100%);max-height:calc(100vh - 40px);overflow:auto;background:#fff;border-radius:18px;box-shadow:0 25px 90px #0003}
-.cert-v5 .cv-dialoghead{display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1px solid #e8eeea}
+.cert-v5 .cv-overlay{position:fixed;inset:0;background:#0c2420aa;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;overflow:hidden;overscroll-behavior:contain}
+.cert-v5 .cv-dialog{width:min(700px,100%);max-height:calc(100vh - 40px);display:flex;flex-direction:column;overflow:hidden;background:#fff;border-radius:18px;box-shadow:0 25px 90px #0003;overscroll-behavior:contain}
+.cert-v5 .cv-dialoghead{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;border-bottom:1px solid #e8eeea;flex-shrink:0}
 .cert-v5 .cv-dialoghead h2{font-size:17px;font-weight:750}
 .cert-v5 .cv-x{border:0;background:#f0f4f1;width:34px;height:34px;border-radius:9px;cursor:pointer;color:#254b3d;font-size:22px}
-.cert-v5 .cv-certificate{margin:22px;border:7px solid #f1ebdc;outline:1px solid #c6ad76;outline-offset:-13px;padding:44px 28px;text-align:center;background:#fffdf8}
-.cert-v5 .cv-certificate .cv-seal{font-size:42px;color:#ae8b43;margin-bottom:12px}
-.cert-v5 .cv-certificate .cv-certlabel{font-size:12px;letter-spacing:.23em;font-weight:800;color:#9b7c42;text-transform:uppercase}
-.cert-v5 .cv-certificate h2{font-size:30px;margin:15px 0 8px}
-.cert-v5 .cv-certificate .cv-person{font-size:26px;font-weight:750;color:#175c46;margin:12px 0}
-.cert-v5 .cv-certificate p{font-size:14px;color:#64766d;line-height:1.7}
-.cert-v5 .cv-certificate .cv-course{font-size:20px;font-weight:750;color:#1a3e32;margin:8px 0 18px;overflow-wrap:anywhere}
-.cert-v5 .cv-qr-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;margin:16px auto 14px}
-.cert-v5 .cv-qr-img{width:112px;height:112px;border:1px solid #e5dcc7;border-radius:10px;padding:6px;background:#fff;box-shadow:0 3px 12px rgba(23,92,70,.06)}
-.cert-v5 .cv-qr-caption{font-size:11px;color:#778880;margin-top:6px;font-weight:600;letter-spacing:.02em}
-.cert-v5 .cv-certfoot{border-top:1px solid #e8dfca;padding-top:16px;display:flex;justify-content:space-between;gap:10px;font-size:11px;color:#69786f;flex-wrap:wrap}
-.cert-v5 .cv-dialogactions{display:flex;justify-content:flex-end;gap:10px;padding:0 22px 22px;flex-wrap:wrap}
+.cert-v5 .cv-dialogbody{padding:20px 24px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;flex:1 1 auto;background:#fbfdfc}
+.cert-v5 .cv-certificate{margin:0 auto;border:7px solid #f1ebdc;outline:1px solid #c6ad76;outline-offset:-13px;padding:32px 24px;text-align:center;background:#fffdf8;border-radius:4px}
+.cert-v5 .cv-certificate .cv-seal{font-size:34px;color:#ae8b43;margin-bottom:8px;line-height:1}
+.cert-v5 .cv-certificate .cv-certlabel{font-size:12px;letter-spacing:.22em;font-weight:800;color:#9b7c42;text-transform:uppercase;margin-bottom:6px}
+.cert-v5 .cv-certificate h2{font-size:24px;margin:8px 0;letter-spacing:-.03em;color:#172d2a}
+.cert-v5 .cv-certificate p{font-size:13px;color:#64766d;line-height:1.5;margin:4px 0 8px}
+.cert-v5 .cv-certificate .cv-person{font-size:24px;font-weight:800;color:#175c46;margin:10px 0;letter-spacing:-.02em}
+.cert-v5 .cv-certificate .cv-course{font-size:17px;font-weight:750;color:#1a3e32;margin:8px 0 0;overflow-wrap:anywhere}
+.cert-v5 .cv-qr-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;margin:16px auto 12px}
+.cert-v5 .cv-qr-img{width:100px;height:100px;border:1px solid #e5dcc7;border-radius:8px;padding:5px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,0.04)}
+.cert-v5 .cv-qr-caption{font-size:10.5px;color:#778880;margin-top:5px;font-weight:600;letter-spacing:.02em}
+.cert-v5 .cv-cert-issuer{margin:16px auto 10px;text-align:center;display:flex;flex-direction:column;align-items:center}
+.cert-v5 .cv-cert-issuer-line{width:140px;height:1px;background:#1e463c;margin-bottom:7px}
+.cert-v5 .cv-cert-issuer-name{font-size:13px;font-weight:750;color:#163e32}
+.cert-v5 .cv-cert-issuer-title{font-size:11px;color:#4b6158;margin-top:2px}
+.cert-v5 .cv-cert-issuer-org{font-size:11px;color:#69786f;margin-top:1px}
+.cert-v5 .cv-certfoot{border-top:1px solid #e8dfca;padding-top:14px;margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#69786f;flex-wrap:wrap}
+.cert-v5 .cv-dialogactions{display:flex;justify-content:flex-end;gap:10px;padding:14px 24px;flex-wrap:wrap;flex-shrink:0;background:#fbfdfc;border-top:1px solid #eef2ef}
 .cert-verify-v5{min-height:100vh;background:linear-gradient(135deg,#eaf2ec,#f9f7f1);display:grid;place-items:center;padding:24px}
 .cert-verify-v5 .cv-verifycard{background:#fff;border:1px solid #dce8e0;border-radius:22px;max-width:590px;width:100%;padding:40px;text-align:center;box-shadow:0 16px 45px #193c2810}
 .cert-verify-v5 .cv-verifyicon{font-size:42px;margin-bottom:16px}
@@ -98,6 +106,17 @@ export function CertificatesPage() {
   const [query, setQuery] = useState("");
   const [downloading, setDownloading] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+
+  useModalScrollLock(Boolean(preview));
+
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPreview(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [preview]);
 
   useEffect(() => {
     let active = true;
@@ -152,7 +171,7 @@ export function CertificatesPage() {
       <div className="cv-panel">
         <div className="cv-panelhead"><div><h2>Certificate Library</h2><p>All certificates issued to your account.</p></div><input className="cv-search" aria-label="Search certificates" placeholder="Search course or certificate ID..." value={query} onChange={(e) => setQuery(e.target.value)} /></div>
         {items === null ? <div className="cv-loading">Loading certificates...</div> : filtered.length === 0 ? (
-          <div className="cv-empty"><div style={{fontSize:34}}>♧</div><strong>{query ? "No matching certificates" : "No certificates yet"}</strong><span>{query ? "Try a different search term." : "A certificate is issued when you pass a course assessment."}</span></div>
+          <div className="cv-empty"><div style={{ fontSize: 34 }}>♧</div><strong>{query ? "No matching certificates" : "No certificates yet"}</strong><span>{query ? "Try a different search term." : "A certificate is issued automatically when you complete all required course lessons."}</span></div>
         ) : <div className="cv-grid">{filtered.map((item) => {
           const id = value(item.id), code = value(item.certificate_code);
           return <article className="cv-card" key={id}>
@@ -164,28 +183,36 @@ export function CertificatesPage() {
           </article>;
         })}</div>}
       </div>
-      {preview && <div className="cv-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setPreview(null); }}>
+      {preview && <div className="cv-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setPreview(null); }} onWheel={handleBackdropScroll} onTouchMove={handleBackdropScroll}>
         <div className="cv-dialog" role="dialog" aria-modal="true" aria-label="Certificate preview">
           <div className="cv-dialoghead"><h2>Certificate Preview</h2><button type="button" className="cv-x" aria-label="Close preview" onClick={() => setPreview(null)}>×</button></div>
-          <div className="cv-certificate">
-            <div className="cv-seal">✦</div>
-            <div className="cv-certlabel">Iris Wellness</div>
-            <h2>Certificate of Completion</h2>
-            <p>This certificate is proudly presented to</p>
-            <div className="cv-person">{value(preview.therapist_name) || "Certificate Holder"}</div>
-            <p>for successfully completing the course</p>
-            <div className="cv-course">{value(preview.course_title)}</div>
-            <div className="cv-qr-wrap">
-              <img
-                className="cv-qr-img"
-                src={`${API_URL}/api/certificates/qr/${encodeURIComponent(value(preview.certificate_code))}`}
-                alt="Scan to verify certificate"
-                width="112"
-                height="112"
-              />
-              <span className="cv-qr-caption">Scan to verify this certificate</span>
+          <div className="cv-dialogbody">
+            <div className="cv-certificate">
+              <div className="cv-seal">✦</div>
+              <div className="cv-certlabel">IRISH Wellness</div>
+              <h2>Certificate of Completion</h2>
+              <p>This Certifies That</p>
+              <div className="cv-person">{formatCertificateTitle(value(preview.therapist_name)) || "Certificate Holder"}</div>
+              <p>Has Successfully Completed The Training Course</p>
+              <div className="cv-course">{formatCertificateTitle(value(preview.course_title))}</div>
+              <div className="cv-qr-wrap">
+                <img
+                  className="cv-qr-img"
+                  src={`${API_URL}/api/certificates/qr/${encodeURIComponent(value(preview.certificate_code))}`}
+                  alt="Scan To Verify This Certificate"
+                  width="100"
+                  height="100"
+                />
+                <span className="cv-qr-caption">Scan To Verify This Certificate</span>
+              </div>
+              <div className="cv-cert-issuer">
+                <div className="cv-cert-issuer-line" />
+                <strong className="cv-cert-issuer-name">Dr. Vishnukant Sharma</strong>
+                <span className="cv-cert-issuer-title">Authorized Signatory</span>
+                <span className="cv-cert-issuer-org">IRISH Wellness</span>
+              </div>
+              <div className="cv-certfoot"><span>ID: {value(preview.certificate_code)}</span><span>Issued: {preview.issued_at ? when(preview.issued_at) : "—"}</span></div>
             </div>
-            <div className="cv-certfoot"><span>ID: {value(preview.certificate_code)}</span><span>Issued: {preview.issued_at ? when(preview.issued_at) : "—"}</span></div>
           </div>
           <div className="cv-dialogactions"><button type="button" className="cv-btn cv-btn-primary" disabled={downloading === value(preview.id)} onClick={() => void download(value(preview.id), value(preview.certificate_code))}>↓ Download PDF</button></div>
         </div>
@@ -205,7 +232,14 @@ export function VerifyCertificatePage() {
     setRecord(null); setError(""); setLoading(true);
     if (!code.trim()) { setError("Certificate code is missing."); setLoading(false); return; }
     portalApi.verify(code)
-      .then((response) => { if (active) setRecord(response.data ?? null); })
+      .then((response) => {
+        if (active) {
+          setRecord(response.data ?? null);
+          if (response.data?.certificateCode && response.data.certificateCode !== code && code.toUpperCase().startsWith("STC-")) {
+            window.history.replaceState(null, "", `/certificates/verify/${encodeURIComponent(String(response.data.certificateCode))}`);
+          }
+        }
+      })
       .catch((caught) => { if (active) setError(readableError(caught, "This certificate could not be verified.")); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -214,12 +248,13 @@ export function VerifyCertificatePage() {
   return <main className="cert-verify-v5"><style>{certificateCss}</style><article className="cv-verifycard">
     <div className="cv-verifyicon" aria-hidden="true">{loading ? "◌" : error || !record ? "⚠" : "✓"}</div>
     <h1>{loading ? "Checking Certificate" : error || !record ? "Certificate Not Verified" : "Certificate Verified"}</h1>
-    <p className="cv-verifydesc">{loading ? "Please wait while we check this certificate." : error || !record ? (error || "No certificate was found for this code.") : "This certificate has been verified by Iris Wellness."}</p>
+    <p className="cv-verifydesc">{loading ? "Please wait while we check this certificate." : error || !record ? (error || "No certificate was found for this code.") : "This certificate has been verified by IRISH Wellness."}</p>
     {record && !error && !loading && <div className="cv-verifyinfo">
-      <div className="cv-verifyrow"><span>Therapist</span><strong>{value(record.therapistName)}</strong></div>
-      <div className="cv-verifyrow"><span>Course</span><strong>{value(record.courseTitle)}</strong></div>
+      <div className="cv-verifyrow"><span>Therapist</span><strong>{formatCertificateTitle(value(record.therapistName))}</strong></div>
+      <div className="cv-verifyrow"><span>Course</span><strong>{formatCertificateTitle(value(record.courseTitle))}</strong></div>
       <div className="cv-verifyrow"><span>Certificate ID</span><strong>{value(record.certificateCode)}</strong></div>
       <div className="cv-verifyrow"><span>Issue Date</span><strong>{record.issuedAt ? when(record.issuedAt) : "—"}</strong></div>
+      <div className="cv-verifyrow"><span>Authorized Signatory</span><strong>Dr. Vishnukant Sharma (IRISH Wellness)</strong></div>
     </div>}
   </article></main>;
 }

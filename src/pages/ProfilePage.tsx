@@ -1,15 +1,21 @@
-import { useEffect, useRef, useState, type FormEvent, type ChangeEvent } from "react";
-import { ApiError, updateProfile } from "../api/client.ts";
-import { portalApi, type Course } from "../api/portal.ts";
+import { useEffect, useRef, useState, type FormEvent, type ChangeEvent, type DragEvent } from "react";
+import { useNavigate } from "react-router-dom";
+import { ApiError, currentUser, updateProfile } from "../api/client.ts";
+import { portalApi } from "../api/portal.ts";
 import { CountrySelect } from "../components/CountrySelect.tsx";
 import { MediaImage } from "../components/MediaImage.tsx";
 import { PhoneField } from "../components/PhoneField.tsx";
-import { Notice } from "../components/ui.tsx";
+import { ImagePreviewDialog, useAuthenticatedBlob, useObjectUrl } from "../components/ProtectedImage.tsx";
+import { toast } from "../components/Toast.tsx";
+import { ConfirmDialog, Notice } from "../components/ui.tsx";
 import { useAuth } from "../context/useAuth.ts";
 import { phoneIsValid } from "../data/countries.ts";
+import { mediaCacheKey, validatePngImage } from "../lib/imageUpload.ts";
+import { needsProfileCompletion, profileDialogSessionKey } from "../lib/paths.ts";
 
 export function ProfilePage() {
   const { user, setUser } = useAuth();
+  const navigate = useNavigate();
   const [name, setName] = useState(user?.name ?? "");
   const [country, setCountry] = useState(user?.country ?? "");
   const [city, setCity] = useState(user?.city ?? "");
@@ -28,10 +34,17 @@ export function ProfilePage() {
   const [availableCourses, setAvailableCourses] = useState<CourseOption[]>([]);
   const [coursesLoading, setCoursesLoading] = useState(true);
   const [coursesError, setCoursesError] = useState("");
-  const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([]);
+  const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>(user?.courseIds?.filter(Boolean) ?? []);
+  const [passportNumber, setPassportNumber] = useState("");
+  const [passportFile, setPassportFile] = useState<File | null>(null);
+  const [passportProgress, setPassportProgress] = useState(0);
+  const [profileFile, setProfileFile] = useState<File | null>(null);
+  const [passportViewerOpen, setPassportViewerOpen] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const [courseSearch, setCourseSearch] = useState("");
   const [courseOpen, setCourseOpen] = useState(false);
   const courseDropdownRef = useRef<HTMLDivElement>(null);
+  const [profileDialogOpen, setProfileDialogOpen] = useState(false);
 
   useEffect(() => {
     function closeOnOutsideClick(event: MouseEvent) {
@@ -50,27 +63,9 @@ export function ProfilePage() {
       setCoursesError("");
 
       try {
-        let currentPage = 1;
-        let allCourses: Course[] = [];
-        let total = 0;
-
-        do {
-          const response = await portalApi.courses({
-            status: "PUBLISHED",
-            page: currentPage,
-          });
-
-          const items = response.data?.items ?? [];
-          total = response.data?.total ?? 0;
-
-          allCourses = [...allCourses, ...items];
-
-          if (items.length === 0) break;
-
-          currentPage++;
-        } while (allCourses.length < total);
-
-        if (!cancelled) setAvailableCourses(allCourses);
+        const response = await portalApi.catalogOptions();
+        const items = response.data?.items ?? [];
+        if (!cancelled) setAvailableCourses(items);
       } catch (caught) {
         if (!cancelled) {
           setCoursesError(
@@ -86,11 +81,40 @@ export function ProfilePage() {
 
     void loadCourses();
     return () => { cancelled = true; };
-  }, []);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user || !needsProfileCompletion(user)) {
+      setProfileDialogOpen(false);
+      return;
+    }
+    const key = profileDialogSessionKey(user.id);
+    if (sessionStorage.getItem(key) === "done") return;
+    sessionStorage.setItem(key, "pending");
+    setProfileDialogOpen(true);
+  }, [user]);
+
+  const profileLocalUrl = useObjectUrl(profileFile);
+  const passportLocalUrl = useObjectUrl(passportFile);
+  const savedPassport = useAuthenticatedBlob(
+    Boolean(user?.passportUploaded) && !passportFile,
+    () => portalApi.passportDocument(),
+    `${user?.id ?? ""}-${user?.updatedAt ?? ""}-${user?.passportOriginalFilename ?? ""}`,
+  );
 
   const filteredCourses = availableCourses.filter((course) =>
     course.title.toLowerCase().includes(courseSearch.trim().toLowerCase()),
   );
+  function notifyError(text: string) {
+    setError(text);
+    toast.error(text);
+  }
+
+  function notifySuccess(text: string) {
+    setMessage(text);
+    toast.success(text);
+  }
+
   function toggleCourse(courseId: string) {
     setSelectedCourseIds((current) =>
       current.includes(courseId)
@@ -103,18 +127,65 @@ export function ProfilePage() {
 
   if (!user) return null;
 
+  const onboarding = needsProfileCompletion(user);
+  const passportReady = Boolean(user.passportUploaded || passportFile);
+  const profilePhotoKey = mediaCacheKey(user.profilePhoto, user.updatedAt);
+  const passportDisplay = passportLocalUrl || savedPassport.url;
+
+  async function uploadPassportNow(file: File) {
+    try {
+      const uploaded = await portalApi.uploadPassport(file);
+      if (uploaded.data?.user) setUser(uploaded.data.user);
+      setPassportFile(null);
+      notifySuccess(uploaded.message || "Passport photo updated.");
+    } catch (caught) {
+      if (user?.passportUploaded) setPassportFile(null);
+      notifyError(caught instanceof ApiError ? caught.message : "The passport photo could not be uploaded.");
+    }
+  }
+
+  function acceptPassportFile(file: File | undefined) {
+    if (!file) return;
+    const invalid = validatePngImage(file, "Passport photo");
+    if (invalid) {
+      notifyError(invalid);
+      return;
+    }
+    setError("");
+    setMessage("");
+    setPassportFile(file);
+    void uploadPassportNow(file);
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setMessage("");
-    if (!name.trim()) { setError("Please enter your full name."); return; }
+    if (!name.trim()) { notifyError("Please enter your full name."); return; }
+    if (!country.trim()) { notifyError("Select your country."); return; }
+    if (!city.trim()) { notifyError("Enter your city."); return; }
     if (!phoneIsValid(phoneCountry, phoneNumber)) {
-      setError("Enter a valid mobile number for the selected country.");
+      notifyError("Enter a valid mobile number for the selected country.");
+      return;
+    }
+    if (onboarding || passportNumber.trim()) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9\s-]{4,19}$/.test(passportNumber.trim())) {
+        notifyError("Enter a valid passport number (5–20 letters or numbers).");
+        return;
+      }
+    }
+    if (onboarding && !passportReady) {
+      notifyError("Upload your passport photo to continue.");
       return;
     }
     setSaving(true);
     try {
-      // Nationality is intentionally excluded from the UI and update payload.
+      if (passportFile) {
+        setPassportProgress(15);
+        const uploaded = await portalApi.uploadPassport(passportFile);
+        setPassportProgress(70);
+        if (uploaded.data?.user) setUser(uploaded.data.user);
+      }
       const response = await updateProfile({
         name: name.trim(),
         phoneCountryIso2: phoneCountry,
@@ -125,12 +196,28 @@ export function ProfilePage() {
         dateOfBirth,
         professionalDetails,
         courseIds: selectedCourseIds,
+        ...(passportNumber.trim() ? { passportNumber: passportNumber.trim() } : {}),
       });
-      if (response.data?.user) setUser(response.data.user);
-      setMessage("Profile details updated. State and course selections are not saved yet; backend integration is required.");
+      setPassportProgress(100);
+      let nextUser = response.data?.user;
+      try {
+        const latest = await currentUser();
+        if (latest.data?.user) nextUser = latest.data.user;
+      } catch {
+        // Keep the saved profile payload if the session refresh is delayed.
+      }
+      if (nextUser) setUser(nextUser);
+      setPassportFile(null);
+      setProfileFile(null);
+      if (onboarding && nextUser && !needsProfileCompletion(nextUser)) {
+        notifySuccess(response.message || "Your profile is complete. Welcome to your dashboard.");
+        navigate("/dashboard", { replace: true });
+        return;
+      }
+      notifySuccess(response.message || "Profile details updated.");
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "The profile could not be saved.");
-    } finally { setSaving(false); }
+      notifyError(caught instanceof ApiError ? caught.message : "The profile could not be saved.");
+    } finally { setSaving(false); setPassportProgress(0); }
   }
 
   async function changePhoto(event: ChangeEvent<HTMLInputElement>) {
@@ -138,23 +225,22 @@ export function ProfilePage() {
     if (!file) return;
     setError("");
     setMessage("");
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      setError("Please choose a JPG, PNG or WebP image.");
+    const invalid = validatePngImage(file, "Profile photo");
+    if (invalid) {
+      notifyError(invalid);
       event.target.value = "";
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Photo must be smaller than 5 MB.");
-      event.target.value = "";
-      return;
-    }
+    setProfileFile(file);
     setUploading(true);
     try {
       const response = await portalApi.photo(file);
       if (response.data?.user) setUser(response.data.user);
-      setMessage("Profile photo updated successfully.");
+      setProfileFile(null);
+      notifySuccess(response.message || "Profile photo updated successfully.");
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "The photo could not be uploaded.");
+      if (user?.profilePhoto) setProfileFile(null);
+      notifyError(caught instanceof ApiError ? caught.message : "The photo could not be uploaded.");
     } finally { setUploading(false); event.target.value = ""; }
   }
 
@@ -240,6 +326,18 @@ export function ProfilePage() {
         .sp-profile .sp-course-chip{display:inline-flex;align-items:center;gap:9px;padding:7px 12px;background:#eaf6ee;color:#174f42;border-radius:20px;font-size:13px;font-weight:600}
         .sp-profile .sp-course-chip button{border:0;background:transparent;color:inherit;cursor:pointer;font-size:18px;line-height:1}
         .sp-profile .sp-course-note{font-size:12px;color:#788781;font-weight:400;line-height:1.5}
+        .sp-profile .sp-field-label{display:inline-flex;align-items:center;gap:4px;line-height:1.3;white-space:nowrap}
+        .sp-profile .sp-req{color:#b05c47;margin:0;display:inline;line-height:1}
+        .sp-profile .sp-onboard{margin-bottom:16px;padding:14px 16px;border:1px solid #cfe3d6;background:#eef7f1;border-radius:12px;color:#174f42;font-size:13px;line-height:1.6}
+        .sp-profile .sp-drop{border:1px dashed #b7cfc3;border-radius:12px;padding:16px;background:#f8fbf9;text-align:center;cursor:pointer;font-weight:600;color:#215744}
+        .sp-profile .sp-drop.is-over{border-color:#174f42;background:#eaf6ee}
+        .sp-profile .sp-drop input{display:none}
+        .sp-profile .sp-progress{height:6px;background:#e4ebe7;border-radius:99px;overflow:hidden;margin-top:10px}
+        .sp-profile .sp-progress span{display:block;height:100%;background:#174f42}
+        .sp-profile .sp-privacy{font-size:12px;font-weight:400;color:#6f8178;line-height:1.6;margin-top:8px}
+        .sp-profile .sp-passport-preview{display:block;width:100%;max-width:320px;height:auto;max-height:220px;margin-top:10px;border-radius:8px;object-fit:contain;background:#f4f7f5;border:1px solid #e4ebe7;padding:8px}
+        .sp-profile .sp-photo-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+        .sp-profile .sp-photo-actions .sp-course-trigger{width:auto;margin:0}
         @media(max-width:1050px){.sp-profile .sp-layout{grid-template-columns:1fr}.sp-profile .sp-identity{display:grid;grid-template-columns:92px minmax(0,1fr);text-align:left;align-items:center;gap:5px 18px}.sp-profile .sp-avatar{grid-row:1/5;width:88px;height:88px;margin:0}.sp-profile .sp-photo-label,.sp-profile .sp-hint{grid-column:2;max-width:270px;margin-top:8px}}
         @media(max-width:600px){.sp-profile{padding:18px 12px 40px}.sp-profile .sp-fields{grid-template-columns:1fr}.sp-profile .sp-form-card{padding:20px 16px}.sp-profile .sp-identity{grid-template-columns:75px minmax(0,1fr)}.sp-profile .sp-avatar{width:72px;height:72px}.sp-profile h1{font-size:28px}.sp-profile .sp-actions{flex-direction:column;align-items:stretch}.sp-profile .sp-save{width:100%}}
         @media(max-width:950px){.sp-profile{padding:22px 16px 45px}.sp-profile .sp-layout{grid-template-columns:1fr}.sp-profile .sp-identity{display:grid;grid-template-columns:90px 1fr;column-gap:18px;text-align:left;align-items:center;padding:20px}.sp-profile .sp-avatar{width:85px;height:85px;grid-row:1/5;margin:0}.sp-profile .sp-photo-label{grid-column:2;margin-top:12px;max-width:190px}.sp-profile .sp-hint{grid-column:2}.sp-profile .sp-form-card{padding:23px}}
@@ -249,24 +347,47 @@ export function ProfilePage() {
         <div>
           <p className="sp-kicker">Account settings</p>
           <h1>My Profile</h1>
-          <p className="sp-subtitle">Manage your personal information and professional details.</p>
+          <p className="sp-subtitle">{onboarding ? "Complete the required details to start learning." : "Manage your personal information and professional details."}</p>
         </div>
         <span className="sp-pill">● &nbsp; Your account</span>
       </header>
+      {profileDialogOpen ? (
+        <ConfirmDialog
+          title="Complete Your Profile"
+          message="Welcome to IRISH Wellness! Please complete your profile, including your passport details, before accessing your dashboard and learning materials. Profile completion is mandatory."
+          confirmLabel="OK, Continue"
+          hideCancel
+          hideClose
+          onConfirm={() => {
+            if (user) sessionStorage.setItem(profileDialogSessionKey(user.id), "done");
+            setProfileDialogOpen(false);
+          }}
+          onClose={() => {
+            if (user) sessionStorage.setItem(profileDialogSessionKey(user.id), "done");
+            setProfileDialogOpen(false);
+          }}
+        />
+      ) : null}
       {(error || message) && <div className="sp-alert">{error ? <Notice tone="error">{error}</Notice> : null}{message ? <Notice tone="ok">{message}</Notice> : null}</div>}
       <form className="sp-layout" onSubmit={save}>
         <aside className="sp-card sp-identity">
           <div className="sp-avatar">
-            {user.profilePhoto ? <MediaImage file={user.profilePhoto} alt="Profile photo" className="sp-avatar-img" /> : <span className="sp-avatar-fallback">{(user.name || "U").trim().charAt(0).toUpperCase()}</span>}
+            {profileLocalUrl ? (
+              <img className="sp-avatar-img" src={profileLocalUrl} alt="Profile photo preview" />
+            ) : profilePhotoKey ? (
+              <MediaImage file={profilePhotoKey} alt="Profile photo" className="sp-avatar-img" />
+            ) : (
+              <span className="sp-avatar-fallback">{(user.name || "U").trim().charAt(0).toUpperCase()}</span>
+            )}
           </div>
           <h2>{user.name}</h2>
           <p className="sp-email">{user.email}</p>
           <div><span className="sp-role">{user.role === "ADMIN" ? "Administrator" : "Therapist"}</span></div>
           <label className="sp-photo-label">
-            {uploading ? "Uploading photo…" : "↥  Change profile photo"}
-            <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={changePhoto} />
+            {uploading ? "Uploading photo…" : "Change Photo"}
+            <input type="file" accept="image/png,.png" disabled={uploading} onChange={changePhoto} />
           </label>
-          <p className="sp-hint">JPG, PNG or WebP · Max 5 MB</p>
+          <p className="sp-hint">PNG only · Max 5 MB</p>
         </aside>
         <div className="sp-card sp-form-card">
           <div className="sp-form-header">
@@ -274,15 +395,15 @@ export function ProfilePage() {
             <p>Keep your information accurate and up to date.</p>
           </div>
           <div className="sp-fields">
-            <label className="sp-field">Full name <input value={name} required onChange={(e) => setName(e.target.value)} placeholder="Enter your full name" /></label>
-            <label className="sp-field">Email address <input value={user.email} readOnly title="Email cannot be edited here" /></label>
-            <div className="sp-country"><CountrySelect id="profile-country" label="Country" value={country} onChange={setCountry} variant="nationality" placeholder="Select country" /></div>
-            <label className="sp-field">State <input value={state} onChange={(e) => setState(e.target.value)} placeholder="Enter your state" /></label>
-            <label className="sp-field">City <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Enter your city" /></label>
-            <label className="sp-field">Date of birth <input type="date" value={dateOfBirth} onChange={(e) => setDateOfBirth(e.target.value)} /></label>
+            <label className="sp-field"><span className="sp-field-label">Full name<span className="sp-req">*</span></span><input value={name} required onChange={(e) => setName(e.target.value)} placeholder="Enter your full name" /></label>
+            <label className="sp-field"><span className="sp-field-label">Email address</span><input value={user.email} readOnly title="Email cannot be edited here" /></label>
+            <div className="sp-country"><CountrySelect id="profile-country" label="Country *" value={country} onChange={setCountry} variant="nationality" placeholder="Select country" /></div>
+            <label className="sp-field"><span className="sp-field-label">State</span><input value={state} onChange={(e) => setState(e.target.value)} placeholder="Enter your state" /></label>
+            <label className="sp-field"><span className="sp-field-label">City<span className="sp-req">*</span></span><input value={city} required onChange={(e) => setCity(e.target.value)} placeholder="Enter your city" /></label>
+            <label className="sp-field"><span className="sp-field-label">Date of birth</span><input type="date" value={dateOfBirth} onChange={(e) => setDateOfBirth(e.target.value)} /></label>
             <div className="sp-phone"><PhoneField country={phoneCountry} number={phoneNumber} onCountryChange={setPhoneCountry} onNumberChange={setPhoneNumber} /></div>
             <div className="sp-field sp-span">
-              <span id="profile-courses-label">Select Courses</span>
+              <span id="profile-courses-label" className="sp-field-label">Select Courses</span>
               <div className="sp-course-dropdown" ref={courseDropdownRef}>
                 <button
                   type="button"
@@ -338,14 +459,81 @@ export function ProfilePage() {
                   ))}
                 </div>
               )}
-              <span className="sp-course-note">Courses are loaded from the API. Selections are not yet saved to your account.</span>
+              <span className="sp-course-note">Published courses are listed here. Assigned and selected courses are enrolled without resetting existing progress.</span>
             </div>
-            <label className="sp-field sp-span">Professional details <textarea value={professionalDetails} onChange={(e) => setProfessionalDetails(e.target.value)} placeholder="Tell us about your spa therapy experience, specializations, and qualifications..." rows={5} /></label>
+            <div className="sp-field sp-span">
+              <strong style={{ fontSize: 15, color: "#153b32" }}>Passport Details</strong>
+              <p className="sp-privacy">
+                IRISH Wellness collects a passport number and a copy of your passport to identify therapists on this certification platform and to issue training records. Access is limited to you and authorized administrators. Uploading a document does not verify passport authenticity. Retention follows the platform privacy policy.
+              </p>
+              <label className="sp-field" style={{ marginTop: 8 }}>
+                <span className="sp-field-label">Passport number<span className="sp-req">*</span></span>
+                <input
+                  value={passportNumber}
+                  onChange={(e) => setPassportNumber(e.target.value)}
+                  placeholder="Enter your passport number"
+                  autoComplete="off"
+                  required={onboarding}
+                />
+              </label>
+              {user.passportNumberMasked ? <span className="sp-course-note">On file: {user.passportNumberMasked}</span> : null}
+              <label
+                className={`sp-drop${dragOver ? " is-over" : ""}`}
+                onDragOver={(event: DragEvent<HTMLLabelElement>) => { event.preventDefault(); setDragOver(true); }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(event: DragEvent<HTMLLabelElement>) => {
+                  event.preventDefault();
+                  setDragOver(false);
+                  acceptPassportFile(event.dataTransfer.files?.[0]);
+                }}
+              >
+                {passportFile
+                  ? passportFile.name
+                  : user.passportUploaded
+                    ? "Drop a PNG to replace your passport photo"
+                    : "Click or drop passport PNG (max 5 MB)"}
+                <span className="sp-req"> *</span>
+                <input
+                  type="file"
+                  accept="image/png,.png"
+                  onChange={(event) => acceptPassportFile(event.target.files?.[0])}
+                />
+              </label>
+              {passportDisplay ? (
+                <img className="sp-passport-preview" src={passportDisplay} alt="Passport photo" />
+              ) : savedPassport.loading ? (
+                <span className="sp-course-note">Loading passport photo…</span>
+              ) : null}
+              <div className="sp-photo-actions">
+                {passportDisplay ? (
+                  <button type="button" className="sp-course-trigger" onClick={() => setPassportViewerOpen(true)}>
+                    View Passport
+                  </button>
+                ) : null}
+                <label className="sp-course-trigger" style={{ cursor: "pointer" }}>
+                  Replace Photo
+                  <input
+                    type="file"
+                    accept="image/png,.png"
+                    style={{ display: "none" }}
+                    onChange={(event) => {
+                      acceptPassportFile(event.target.files?.[0]);
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
+              {saving && passportProgress > 0 ? <div className="sp-progress"><span style={{ width: `${passportProgress}%` }} /></div> : null}
+            </div>
+            <label className="sp-field sp-span"><span className="sp-field-label">Professional details</span><textarea value={professionalDetails} onChange={(e) => setProfessionalDetails(e.target.value)} placeholder="Tell us about your spa therapy experience, specializations, and qualifications..." rows={5} /></label>
 
           </div>
-          <div className="sp-actions"><span className="sp-actions-note">Existing profile fields will be saved. State and courses require API integration.</span><button className="sp-save" type="submit" disabled={saving}>{saving ? "Saving changes…" : "Save Changes"}</button></div>
+          <div className="sp-actions"><span className="sp-actions-note">{onboarding ? "All required fields, including passport details, must be saved before you can continue." : "Your profile and course selections are saved to your account."}</span><button className="sp-save" type="submit" disabled={saving}>{saving ? "Saving…" : onboarding ? "Save Profile & Continue" : "Save Changes"}</button></div>
         </div>
       </form>
+      {passportViewerOpen && passportDisplay ? (
+        <ImagePreviewDialog title="Passport photo" src={passportDisplay} onClose={() => setPassportViewerOpen(false)} />
+      ) : null}
     </section>
   );
 }

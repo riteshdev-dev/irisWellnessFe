@@ -159,12 +159,25 @@ export function LearningPage() {
                     <div className="ml-progress-track" role="progressbar" aria-label={`${asText(course.title)} progress`} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
                       <span className="ml-progress-fill" style={{ width: `${progress}%` }} />
                     </div>
-                    <p className="ml-lessons">{asNumber(course.completed_lessons)} of {asNumber(course.total_lessons)} lessons completed</p>
+                    <p className="ml-lessons">{asNumber(course.completed_lessons ?? course.completed_videos)} of {asNumber(course.total_required_lessons ?? course.total_required_videos)} required lessons completed</p>
                     <div className="ml-card-bottom">
-                      <span className="ml-small-label">{progress === 100 ? "Course completed" : "Keep moving forward"}</span>
-                      <Link className="ml-button" to={`/learning/${courseId}`}>
-                        {progress === 100 ? "View Course →" : progress > 0 ? "Continue Learning →" : "Start Learning →"}
-                      </Link>
+                      <span className="ml-small-label">
+                        {asText(course.certificate_status) === "issued"
+                          ? "Certificate ready"
+                          : asText(course.certificate_status) === "pending"
+                            ? "Certificate processing"
+                            : progress === 100
+                              ? "Course completed"
+                              : "Keep moving forward"}
+                      </span>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                        {asText(course.certificate_status) === "issued" || asText(course.certificate_id) ? (
+                          <Link className="ml-button" to="/certificates">View Certificate →</Link>
+                        ) : null}
+                        <Link className="ml-button" to={`/learning/${courseId}`}>
+                          {currentStatus === "completed" || progress === 100 ? "View Course →" : progress > 0 ? "Continue Learning →" : "Start Learning →"}
+                        </Link>
+                      </div>
                     </div>
                   </div>
                 </article>

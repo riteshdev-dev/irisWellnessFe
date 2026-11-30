@@ -1,6 +1,6 @@
-# Iris Wellness — Frontend Client (`spaTherapistFe`)
+# Irish Wellness — Frontend Client (`spaTherapistFe`)
 
-A modern, responsive, role-based web application for **Iris Wellness**, built with **React 19**, **TypeScript**, and **Vite**. The portal provides end-to-end certification pathways for wellness therapists, comprehensive online video and PDF course learning, interactive examinations with real-time timers, automatic certificate generation, and an enterprise administration console.
+A modern, responsive, role-based web application for **Irishh Wellness**, built with **React 19**, **TypeScript**, and **Vite**. The portal provides end-to-end certification pathways for wellness therapists, comprehensive online video and PDF course learning, interactive examinations with real-time timers, automatic certificate generation, and an enterprise administration console.
 
 ---
 
@@ -240,6 +240,31 @@ spaTherapistFe/
 | `/admin/certificates` | `CertificatesAdminPage` | Certificate log, modal preview, download, and **Manual Regeneration** with audit history. |
 | `/admin/reports` | `ReportsPage` | System analytics and student completion reports. |
 
+### Website Management CMS
+
+The Admin sidebar now has two collapsible groups: **Certification Management** (existing modules) and **Website Management** (public website CMS). Routes are Admin-only.
+
+| Route | Description |
+|---|---|
+| `/admin/website` | Website dashboard with live PostgreSQL statistics |
+| `/admin/website/home` | Homepage hero, about, why-choose, CTA, section visibility |
+| `/admin/website/about` | About Us content |
+| `/admin/website/services` | Public services |
+| `/admin/website/programs` | Public training programs (optional link to a certification course) |
+| `/admin/website/camps` | Training camps |
+| `/admin/website/workshops` | Workshops |
+| `/admin/website/blogs` | Blog articles |
+| `/admin/website/blog-categories` | Blog categories |
+| `/admin/website/gallery` | Gallery images |
+| `/admin/website/testimonials` | Testimonials (approve then publish) |
+| `/admin/website/faqs` | FAQs |
+| `/admin/website/enquiries` | Contact form submissions + CSV export |
+| `/admin/website/registrations` | Event registrations + CSV export |
+| `/admin/website/legal` | Privacy Policy and Terms placeholders |
+| `/admin/website/settings` | Logo, contact, SEO, social links |
+
+Publishing workflow: save draft → preview in the CMS form → Publish. The public website at port 5174 only shows published content.
+
 ---
 
 ## Authentication & Session Flow
@@ -324,4 +349,4 @@ The examination interface (`ExamPage.tsx`) is designed for maximum clarity and s
 
 ## License
 
-Confidential and proprietary. Developed for Iris Wellness.
+Confidential and proprietary. Developed for Irish Wellness.
