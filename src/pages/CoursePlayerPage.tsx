@@ -176,57 +176,23 @@ export function CoursePlayerPage() {
     : -1;
 
   useEffect(() => {
-    setMediaUrl("");
     setMediaError(false);
 
     if (!lesson?.media_file) {
+      setMediaUrl("");
       setMediaLoading(false);
       return;
     }
 
-    let active = true;
-    let objectUrl = "";
-
-    setMediaLoading(true);
-
     const baseUrl = API_URL.replace(/\/+$/, "");
-
-    fetch(
-      `${baseUrl}/api/media/${encodeURIComponent(
-        lesson.media_file
-      )}`,
-      { credentials: "include" }
-    )
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Unable to load media.");
-        }
-
-        return response.blob();
-      })
-      .then((blob) => {
-        objectUrl = URL.createObjectURL(blob);
-
-        if (active) {
-          setMediaUrl(objectUrl);
-        } else {
-          URL.revokeObjectURL(objectUrl);
-        }
-      })
-      .catch(() => {
-        if (active) setMediaError(true);
-      })
-      .finally(() => {
-        if (active) setMediaLoading(false);
-      });
-
-    return () => {
-      active = false;
-
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-      }
-    };
+    const mediaPath = lesson.media_file
+      .split("?")[0]
+      .replace(/^\/+/, "")
+      .split("/")
+      .map((part) => encodeURIComponent(part))
+      .join("/");
+    setMediaUrl(`${baseUrl}/api/media/${mediaPath}`);
+    setMediaLoading(false);
   }, [lesson?.media_file]);
 
   async function completeLesson() {
