@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { API_URL, ApiError } from "../api/client.ts";
+import { ApiError } from "../api/client.ts";
 import { portalApi, when } from "../api/portal.ts";
+import { CertificateTemplate } from "../components/CertificateTemplate.tsx";
 import { MediaImage } from "../components/MediaImage.tsx";
 import { ImagePreviewDialog, useAuthenticatedBlob } from "../components/ProtectedImage.tsx";
 import { ConfirmDialog, EmptyState, Notice, Pager } from "../components/ui.tsx";
 import { mediaCacheKey } from "../lib/imageUpload.ts";
 import { toast } from "../components/Toast.tsx";
-import { formatCertificateTitle } from "../lib/formatTitle.ts";
 import { useModalScrollLock, handleBackdropScroll } from "../lib/scrollLock.ts";
 import type { AuthUser } from "../types/auth.ts";
 
@@ -1288,7 +1288,7 @@ export function CertificatesAdminPage() {
     }
 
     .admin-cert-modal-dialog.preview-dialog {
-      max-width: 680px;
+      max-width: 940px;
     }
 
     @keyframes acModalIn {
@@ -1396,130 +1396,6 @@ export function CertificatesAdminPage() {
       font-size: 11px;
       color: #6b8277;
       margin: 5px 0 0;
-    }
-
-    .admin-cert-preview-card {
-      margin: 8px 0 20px;
-      border: 6px solid #f2ecdd;
-      outline: 1px solid #c9b17c;
-      outline-offset: -10px;
-      padding: 34px 22px;
-      text-align: center;
-      background: #fffefb;
-      border-radius: 4px;
-    }
-
-    .admin-cert-preview-seal {
-      font-size: 34px;
-      color: #ad8b42;
-      margin-bottom: 8px;
-      line-height: 1;
-    }
-
-    .admin-cert-preview-org {
-      font-size: 12px;
-      letter-spacing: 0.22em;
-      font-weight: 800;
-      color: #9c7b41;
-      text-transform: uppercase;
-      margin-bottom: 6px;
-    }
-
-    .admin-cert-preview-title {
-      font-size: 22px;
-      font-weight: 800;
-      color: #1e463c;
-      margin: 8px 0;
-    }
-
-    .admin-cert-preview-subtitle {
-      font-size: 13px;
-      color: #6d7f76;
-      margin: 4px 0 10px;
-    }
-
-    .admin-cert-preview-person {
-      font-size: 24px;
-      font-weight: 800;
-      color: #175c46;
-      margin: 10px 0;
-      letter-spacing: -0.02em;
-    }
-
-    .admin-cert-preview-course {
-      font-size: 17px;
-      font-weight: 750;
-      color: #273b33;
-      margin: 8px 0 0;
-    }
-
-    .admin-cert-preview-qr-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      margin: 18px auto 14px;
-    }
-
-    .admin-cert-preview-qr {
-      width: 100px;
-      height: 100px;
-      border: 1px solid #decfaa;
-      border-radius: 8px;
-      padding: 5px;
-      background: #ffffff;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-    }
-
-    .admin-cert-preview-qr-label {
-      font-size: 10.5px;
-      color: #7b8e84;
-      margin-top: 5px;
-      font-weight: 600;
-    }
-
-    .admin-cert-preview-issuer {
-      margin: 16px auto 10px;
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-
-    .admin-cert-preview-issuer-line {
-      width: 140px;
-      height: 1px;
-      background: #1e463c;
-      margin-bottom: 7px;
-    }
-
-    .admin-cert-preview-issuer-name {
-      font-size: 13px;
-      font-weight: 750;
-      color: #163e32;
-    }
-
-    .admin-cert-preview-issuer-title {
-      font-size: 11px;
-      color: #4b6158;
-      margin-top: 2px;
-    }
-
-    .admin-cert-preview-issuer-org {
-      font-size: 11px;
-      color: #69786f;
-      margin-top: 1px;
-    }
-
-    .admin-cert-preview-footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-top: 1px dashed #dfd4bc;
-      padding-top: 14px;
-      margin-top: 14px;
-      font-size: 12px;
-      color: #796646;
-      font-weight: 600;
     }
 
     .admin-cert-modal-actions {
@@ -1880,43 +1756,14 @@ export function CertificatesAdminPage() {
               </button>
             </div>
 
-            <div className="admin-cert-modal-body">
-              <div className="admin-cert-preview-card">
-                <div className="admin-cert-preview-seal">✦</div>
-                <div className="admin-cert-preview-org">IRISH Wellness</div>
-                <div className="admin-cert-preview-title">Certificate of Completion</div>
-                <div className="admin-cert-preview-subtitle">This Certifies That</div>
-                <div className="admin-cert-preview-person">
-                  {formatCertificateTitle(String(viewingCert.therapist_name ?? "Certificate Holder"))}
-                </div>
-                <div className="admin-cert-preview-subtitle">Has Successfully Completed The Training Course</div>
-                <div className="admin-cert-preview-course">
-                  {formatCertificateTitle(String(viewingCert.course_title ?? "Course"))}
-                </div>
-
-                <div className="admin-cert-preview-qr-wrap">
-                  <img
-                    className="admin-cert-preview-qr"
-                    src={`${API_URL}/api/certificates/qr/${encodeURIComponent(String(viewingCert.certificate_code ?? ""))}`}
-                    alt={`QR code for certificate ${String(viewingCert.certificate_code ?? "")}`}
-                    width="100"
-                    height="100"
-                  />
-                  <span className="admin-cert-preview-qr-label">Scan To Verify This Certificate</span>
-                </div>
-
-                <div className="admin-cert-preview-issuer">
-                  <div className="admin-cert-preview-issuer-line" />
-                  <strong className="admin-cert-preview-issuer-name">Dr. Vishnukant Sharma</strong>
-                  <span className="admin-cert-preview-issuer-title">Authorized Signatory</span>
-                  <span className="admin-cert-preview-issuer-org">IRISH Wellness</span>
-                </div>
-
-                <div className="admin-cert-preview-footer">
-                  <span>ID: {String(viewingCert.certificate_code ?? "—")}</span>
-                  <span>Issued: {viewingCert.issued_at ? when(viewingCert.issued_at) : "—"}</span>
-                </div>
-              </div>
+            <div className="admin-cert-modal-body" style={{ background: "#f4f7f5" }}>
+              <CertificateTemplate
+                certificateCode={String(viewingCert.certificate_code ?? "")}
+                recipientName={String(viewingCert.therapist_name ?? "Certificate Holder")}
+                courseTitle={String(viewingCert.course_title ?? "Training Course")}
+                issuedAt={viewingCert.issued_at}
+                version={String(viewingCert.version ?? "1")}
+              />
             </div>
 
             <div className="admin-cert-modal-actions">
