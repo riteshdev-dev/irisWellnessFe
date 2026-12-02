@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
 import { API_URL } from "../api/client.ts";
 
+function mediaRequestPath(file: string): string {
+  return file
+    .split("?")[0]
+    .replace(/^\/+/, "")
+    .split("/")
+    .map((part) => encodeURIComponent(part))
+    .join("/");
+}
+
 export function MediaImage({
   file,
   alt,
@@ -12,34 +21,24 @@ export function MediaImage({
   className?: string;
   fit?: "cover" | "contain";
 }) {
-  const [src, setSrc] = useState("");
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (!file) {
-      setSrc("");
-      return;
-    }
-    let active = true;
-    let objectUrl = "";
-    const path = file.split("?")[0].replace(/^\/+/, "");
-    fetch(`${API_URL}/api/media/${path}`, { credentials: "include", cache: "no-store" })
-      .then((response) => (response.ok ? response.blob() : Promise.reject(new Error("missing"))))
-      .then((blob) => {
-        objectUrl = URL.createObjectURL(blob);
-        if (active) setSrc(objectUrl);
-        else URL.revokeObjectURL(objectUrl);
-      })
-      .catch(() => {
-        if (active) setSrc("");
-      });
-    return () => {
-      active = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
+    setFailed(false);
   }, [file]);
 
-  if (!file || !src) {
+  if (!file || failed) {
     return <span className={`media-fallback ${className ?? ""}`} aria-hidden="true" />;
   }
-  return <img className={className} src={src} alt={alt} style={{ objectFit: fit }} />;
+
+  const src = `${API_URL.replace(/\/$/, "")}/api/media/${mediaRequestPath(file)}`;
+  return (
+    <img
+      className={className}
+      src={src}
+      alt={alt}
+      style={{ objectFit: fit }}
+      onError={() => setFailed(true)}
+    />
+  );
 }

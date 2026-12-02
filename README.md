@@ -293,41 +293,6 @@ In `src/api/client.ts`, every outgoing request is intercepted:
 
 ---
 
-## Assessment / Examination UI
-
-The examination interface (`ExamPage.tsx`) is designed for maximum clarity and stress-free user experience during timed certifications:
-
-```text
-┌────────────────────────────────────────────────────────────────────────┐
-│  EXAMINATION · ONLINE CERTIFICATION                                   │
-│  Swedish Massage Therapy Assessment                ⏱️ TIME REMAINING  │
-│                                                       57:42           │
-├────────────────────────────────────────────────────────────────────────┤
-│  Question 1 of 4                    1 of 4 answered (25%)              │
-│  ████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ │
-├────────────────────────────────────────────────────────────────────────┤
-│  [ QUESTION 01 ]                                             [ 1 MARK ]│
-│                                                                        │
-│  What is the primary purpose of Effleurage in a Swedish session?       │
-│                                                                        │
-│  (A) To warm up muscle tissue, increase superficial circulation...  ✓  │
-│  (B) To forcefully break down deep joint adhesions                     │
-│  (C) To stimulate sharp pain reflexes in the peripheral nervous system │
-│  (D) To immobilize skeletal joints without touch                       │
-├────────────────────────────────────────────────────────────────────────┤
-│  QUESTION JUMP:   [ 1 (Active) ]  [ 2 ]  [ 3 ]  [ 4 ]                  │
-│                                                                        │
-│  [ ← Previous Question ]           [ Next Question → ] [ Submit Exam ✓]│
-└────────────────────────────────────────────────────────────────────────┘
-```
-
-- **A/B/C/D Option Badges**: Distinct badges with immediate color feedback on selection.
-- **Direct Jump Palette**: Jump to any question with color-coded chips indicating answered vs. pending questions.
-- **Submit Modal**: Confirmation modal verifying all questions are answered before final submission.
-- **Instant Retake**: If a learner scores below the passing mark, an instant "Retake Assessment" option is provisioned.
-
----
-
 ## Common Setup Issues & Troubleshooting
 
 ### 1. `VITE_API_URL` Connection Refused (`ERR_CONNECTION_REFUSED`)

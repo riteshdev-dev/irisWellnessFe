@@ -60,13 +60,22 @@
 .portal-mark {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   color: #f4efe6;
   text-decoration: none;
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
+}
+
+.portal-brand-logo {
+  max-width: 175px;
+  max-height: 52px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
 }
 
 .portal-mark span {
@@ -85,14 +94,14 @@
 }
 
 .portal-brand h2 {
-  max-width: 11ch;
+  max-width: 16ch;
   margin: 0;
   color: #f7f3ec;
-  font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: clamp(46px, 5vw, 68px);
-  font-weight: 500;
-  line-height: 0.95;
-  letter-spacing: -1px;
+  font-family: inherit;
+  font-size: clamp(32px, 3.3vw, 44px);
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
 }
 
 .portal-brand p {
@@ -144,6 +153,19 @@
   animation: portal-rise 0.55s ease both;
 }
 
+.portal-card-brand {
+  margin: 0 0 16px;
+}
+
+.portal-card-logo {
+  max-width: 155px;
+  max-height: 48px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
 .portal-kicker {
   margin: 0 0 10px;
   color: var(--gold);
@@ -157,11 +179,11 @@
 .portal-topbar h1 {
   margin: 0;
   color: var(--ink);
-  font-family: "Cormorant Garamond", Georgia, serif;
-  font-weight: 500;
-  font-size: clamp(40px, 5vw, 52px);
-  letter-spacing: -0.8px;
-  line-height: 0.95;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: clamp(28px, 3vw, 34px);
+  letter-spacing: -0.025em;
+  line-height: 1.18;
 }
 
 .portal-subtitle,
@@ -626,7 +648,7 @@
 
   .portal-brand h2 {
     max-width: none;
-    font-size: 42px;
+    font-size: 28px;
   }
 
   .portal-brand ol,

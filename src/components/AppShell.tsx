@@ -1,6 +1,8 @@
 
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import logo from "../assets/logo.png";
+import logoWhite from "../assets/logo-white.png";
 import { useAuth } from "../context/useAuth.ts";
 import { mediaCacheKey } from "../lib/imageUpload.ts";
 import { needsProfileCompletion } from "../lib/paths.ts";
@@ -243,8 +245,8 @@ export function AppShell() {
 
         {/* BRAND */}
         <div className="sidebar-brand">
-          <span>IRISH Wellness</span>
-          <strong>
+          <img src={logoWhite} alt="IRISH Wellness" className="sidebar-logo" />
+          <strong className="sidebar-subbrand">
             {user?.role === "ADMIN"
               ? "Administration"
               : "Certification"}
@@ -382,15 +384,18 @@ export function AppShell() {
       {/* MAIN CONTENT */}
       <div className="app-main">
 
-        {/* MOBILE MENU */}
-        <button
-          type="button"
-          className="shell-icon-button shell-mobile-menu"
-          aria-label="Open menu"
-          onClick={() => setOpen(true)}
-        >
-          <Icon name="modules" />
-        </button>
+        {/* MOBILE HEADER */}
+        <div className="shell-mobile-header">
+          <button
+            type="button"
+            className="shell-icon-button shell-mobile-menu"
+            aria-label="Open menu"
+            onClick={() => setOpen(true)}
+          >
+            <Icon name="modules" />
+          </button>
+          <img src={logo} alt="IRISH Wellness" className="shell-mobile-logo" />
+        </div>
 
         {/* PAGES */}
         <div className="app-content">
