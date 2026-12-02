@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import logo from "../assets/logo.png";
+import logoWhite from "../assets/logo-white.png";
 
 interface AuthShellProps {
   title: string;
@@ -14,7 +16,7 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
       <section className="portal-brand" aria-label="Portal introduction">
         <div className="portal-brand-inner">
           <Link className="portal-mark" to="/">
-            IRISH Wellness
+            <img src={logoWhite} alt="IRISH Wellness" className="portal-brand-logo" />
             <span>Online Certification</span>
           </Link>
           <p className="portal-brand-kicker">International practitioner registry</p>
@@ -41,7 +43,9 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
       </section>
       <section className="portal-panel">
         <div className="portal-card">
-          <p className="portal-kicker">IRISH Wellness</p>
+          <div className="portal-card-brand">
+            <img src={logo} alt="IRISH Wellness" className="portal-card-logo" />
+          </div>
           <h1>{title}</h1>
           <p className="portal-subtitle">{subtitle}</p>
           {children}
