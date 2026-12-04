@@ -36,12 +36,14 @@ function TrackedVideo({
   startAt,
   completed,
   onUpdated,
+  onExpiredOrError,
 }: {
   src: string;
   lessonId: string;
   startAt: number;
   completed: boolean;
   onUpdated: (data: PlayerData) => void;
+  onExpiredOrError?: (resumeAt: number) => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastTick = useRef(0);
@@ -118,6 +120,10 @@ function TrackedVideo({
           void flush(video.duration, video.duration);
         });
       }}
+      onError={(event) => {
+        const resumeAt = event.currentTarget.currentTime || lastTick.current || startAt;
+        onExpiredOrError?.(resumeAt);
+      }}
     />
   );
 }
@@ -130,6 +136,8 @@ export function CoursePlayerPage() {
   const [mediaUrl, setMediaUrl] = useState("");
   const [mediaLoading, setMediaLoading] = useState(false);
   const [mediaError, setMediaError] = useState(false);
+  const [mediaRetry, setMediaRetry] = useState(0);
+  const [resumePosition, setResumePosition] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -177,6 +185,8 @@ export function CoursePlayerPage() {
 
   useEffect(() => {
     setMediaError(false);
+    setMediaRetry(0);
+    setResumePosition(null);
 
     if (!lesson?.media_file) {
       setMediaUrl("");
@@ -390,9 +400,27 @@ export function CoursePlayerPage() {
                           <TrackedVideo
                             src={mediaUrl}
                             lessonId={lesson.id}
-                            startAt={Number(lesson.last_position_seconds ?? 0)}
+                            startAt={resumePosition ?? Number(lesson.last_position_seconds ?? 0)}
                             completed={Boolean(lesson.completed)}
                             onUpdated={(next) => setData(next)}
+                            onExpiredOrError={(resumeAt) => {
+                              if (mediaRetry === 0 && lesson.media_file) {
+                                const baseUrl = API_URL.replace(/\/+$/, "");
+                                const mediaPath = lesson.media_file
+                                  .split("?")[0]
+                                  .replace(/^\/+/, "")
+                                  .split("/")
+                                  .map((part) => encodeURIComponent(part))
+                                  .join("/");
+                                const nonce = Date.now();
+                                setResumePosition(resumeAt);
+                                setMediaRetry(nonce);
+                                setMediaUrl(`${baseUrl}/api/media/${mediaPath}?r=${nonce}`);
+                              } else {
+                                setMediaError(true);
+                                setMediaUrl("");
+                              }
+                            }}
                           />
                         ) : (
                           <div className="cp-media-placeholder">
